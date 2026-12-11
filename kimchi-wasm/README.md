@@ -29,7 +29,7 @@ system and JavaScript environments. It consists of several key components:
 ### 1. Core Components
 
 - **WebAssembly Bindings**: Uses
-  [wasm-bindgen](https://rustwasm.github.io/wasm-bindgen) to expose Rust
+  [wasm-bindgen](https://wasm-bindgen.github.io/wasm-bindgen) to expose Rust
   functions and types to JavaScript.
 - **OCaml Compatibility**: Special serialization/deserialization layer
   (`wasm_ocaml_serde`) that handles conversions between Rust structures and
