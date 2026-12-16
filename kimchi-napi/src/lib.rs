@@ -1,6 +1,7 @@
 mod build_info;
 mod circuit;
 mod gate_vector;
+mod linearization;
 mod oracles;
 mod pasta_fp_plonk_index;
 mod pasta_fq_plonk_index;
@@ -68,6 +69,7 @@ pub use plonk_verifier_index::{
     },
 };
 
+pub use linearization::{fp_linearization_tokens, fq_linearization_tokens};
 pub use poly_comm::{
     pallas::NapiFqPolyComm as WasmFqPolyComm, vesta::NapiFpPolyComm as WasmFpPolyComm,
 };
