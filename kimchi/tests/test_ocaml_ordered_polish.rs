@@ -7,7 +7,7 @@ use kimchi::{
         constraints::FeatureFlags,
         expr::{
             unnormalized_lagrange_basis, ColumnEvaluations, ConstantTerm, Constants, ExprError,
-            Linearization, PolishToken,
+            Linearization, PolishTokenForOCamlEvaluationOrder,
         },
         gate::CurrOrNext,
         lookup::lookups::{LookupFeatures, LookupPatterns},
@@ -37,54 +37,35 @@ impl<F: UniformRand> ColumnEvaluations<F> for RandomEvaluations {
     }
 }
 
-/// Evaluates tokens from `to_ocaml_ordered_polish`, where the left operand of a
-/// binary operator is on top of the stack and `Store` pops what it caches.
+/// Evaluates tokens from `to_ocaml_ordered_polish`.
 fn evaluate_ocaml_ordered<F: FftField>(
-    tokens: &[PolishToken<F, Column, BerkeleyChallengeTerm>],
+    tokens: &[PolishTokenForOCamlEvaluationOrder<F, Column, BerkeleyChallengeTerm>],
     d: D<F>,
     pt: F,
     c: &Constants<F>,
     chals: &BerkeleyChallenges<F>,
 ) -> F {
+    use PolishTokenForOCamlEvaluationOrder as Token;
     let mut stack = vec![];
     let mut cache = vec![];
     for token in tokens {
         match token {
-            PolishToken::Constant(ConstantTerm::EndoCoefficient) => stack.push(c.endo_coefficient),
-            PolishToken::Constant(ConstantTerm::Mds { row, col }) => stack.push(c.mds[*row][*col]),
-            PolishToken::Constant(ConstantTerm::Literal(x)) => stack.push(*x),
-            PolishToken::Challenge(chal) => stack.push(chals[*chal]),
-            PolishToken::Cell(v) => {
+            Token::Constant(ConstantTerm::EndoCoefficient) => stack.push(c.endo_coefficient),
+            Token::Constant(ConstantTerm::Mds { row, col }) => stack.push(c.mds[*row][*col]),
+            Token::Constant(ConstantTerm::Literal(x)) => stack.push(*x),
+            Token::Challenge(chal) => stack.push(chals[*chal]),
+            Token::AlphaPow(n) => stack.push(chals.alpha.pow([*n])),
+            Token::Cell(v) => {
                 let evals: PointEvaluations<F> = RandomEvaluations.evaluate(v.col).unwrap();
                 stack.push(match v.row {
                     CurrOrNext::Curr => evals.zeta,
                     CurrOrNext::Next => evals.zeta_omega,
                 })
             }
-            PolishToken::Dup => stack.push(*stack.last().unwrap()),
-            PolishToken::Pow(n) => {
-                let x = stack.pop().unwrap();
-                stack.push(x.pow([*n]))
-            }
-            PolishToken::Add => {
-                let left = stack.pop().unwrap();
-                let right = stack.pop().unwrap();
-                stack.push(left + right)
-            }
-            PolishToken::Sub => {
-                let left = stack.pop().unwrap();
-                let right = stack.pop().unwrap();
-                stack.push(left - right)
-            }
-            PolishToken::Mul => {
-                let left = stack.pop().unwrap();
-                let right = stack.pop().unwrap();
-                stack.push(left * right)
-            }
-            PolishToken::VanishesOnZeroKnowledgeAndPreviousRows => {
+            Token::VanishesOnZeroKnowledgeAndPreviousRows => {
                 stack.push(eval_vanishes_on_last_n_rows(d, c.zk_rows + 1, pt))
             }
-            PolishToken::UnnormalizedLagrangeBasis(i) => {
+            Token::UnnormalizedLagrangeBasis(i) => {
                 let offset = if i.zk_rows {
                     -(c.zk_rows as i32) + i.offset
                 } else {
@@ -92,9 +73,36 @@ fn evaluate_ocaml_ordered<F: FftField>(
                 };
                 stack.push(unnormalized_lagrange_basis(&d, offset, &pt))
             }
-            PolishToken::Store => cache.push(stack.pop().unwrap()),
-            PolishToken::Load(i) => stack.push(cache[*i]),
-            PolishToken::SkipIf(..) | PolishToken::SkipIfNot(..) => {
+            Token::Pow(n) => {
+                let x = stack.pop().unwrap();
+                stack.push(x.pow([*n]))
+            }
+            Token::Double => {
+                let x = stack.pop().unwrap();
+                stack.push(x.double())
+            }
+            Token::Square => {
+                let x = stack.pop().unwrap();
+                stack.push(x.square())
+            }
+            Token::AddSecondAndFirst => {
+                let second = stack.pop().unwrap();
+                let first = stack.pop().unwrap();
+                stack.push(second + first)
+            }
+            Token::SubFirstFromSecond => {
+                let second = stack.pop().unwrap();
+                let first = stack.pop().unwrap();
+                stack.push(second - first)
+            }
+            Token::MulSecondByFirst => {
+                let second = stack.pop().unwrap();
+                let first = stack.pop().unwrap();
+                stack.push(second * first)
+            }
+            Token::PopIntoCache => cache.push(stack.pop().unwrap()),
+            Token::PushFromCache(i) => stack.push(cache[*i]),
+            Token::IfFeature(..) | Token::Else(..) => {
                 panic!("a linearization with concrete feature flags has no IfFeature")
             }
         }

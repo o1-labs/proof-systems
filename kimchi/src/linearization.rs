@@ -31,7 +31,10 @@ use crate::{
 use crate::circuits::{
     berkeley_columns::Column,
     constraints::FeatureFlags,
-    expr::{ConstantExpr, ConstantTerm, Expr, FeatureFlag, Linearization, PolishToken},
+    expr::{
+        ConstantExpr, ConstantTerm, Expr, FeatureFlag, Linearization, PolishToken,
+        PolishTokenForOCamlEvaluationOrder,
+    },
     gate::{CurrOrNext, GateType},
     wires::COLUMNS,
 };
@@ -382,10 +385,10 @@ pub enum FfiConstantTerm {
     Literal(String),
 }
 
-/// A [`PolishToken`] over the Berkeley columns and challenges, in a shape that
-/// can cross an FFI: [`FfiConstantTerm`] in place of [`ConstantTerm`], counts
-/// as `usize`, and the `Variable` and `RowOffset` records flattened into their
-/// fields.
+/// A [`PolishTokenForOCamlEvaluationOrder`] over the Berkeley columns and
+/// challenges, in a shape that can cross an FFI: [`FfiConstantTerm`] in place of
+/// [`ConstantTerm`], counts as `usize`, and the `Variable` and `RowOffset`
+/// records flattened into their fields.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(
     feature = "ocaml_types",
@@ -394,18 +397,20 @@ pub enum FfiConstantTerm {
 pub enum FfiPolishToken {
     Constant(FfiConstantTerm),
     Challenge(BerkeleyChallengeTerm),
+    AlphaPow(usize),
     Cell(Column, CurrOrNext),
-    Dup,
-    Pow(usize),
-    Add,
-    Mul,
-    Sub,
     VanishesOnZeroKnowledgeAndPreviousRows,
     UnnormalizedLagrangeBasis(bool, isize),
-    Store,
-    Load(usize),
-    SkipIf(FeatureFlag, usize),
-    SkipIfNot(FeatureFlag, usize),
+    Pow(usize),
+    Double,
+    Square,
+    AddSecondAndFirst,
+    SubFirstFromSecond,
+    MulSecondByFirst,
+    PopIntoCache,
+    PushFromCache(usize),
+    IfFeature(FeatureFlag, usize),
+    Else(usize),
 }
 
 impl<F: PrimeField> From<ConstantTerm<F>> for FfiConstantTerm
@@ -423,32 +428,35 @@ where
     }
 }
 
-impl<F: PrimeField> From<PolishToken<F, Column, BerkeleyChallengeTerm>> for FfiPolishToken
+impl<F: PrimeField> From<PolishTokenForOCamlEvaluationOrder<F, Column, BerkeleyChallengeTerm>>
+    for FfiPolishToken
 where
     BigUint: From<F::BigInt>,
 {
-    fn from(t: PolishToken<F, Column, BerkeleyChallengeTerm>) -> Self {
+    fn from(t: PolishTokenForOCamlEvaluationOrder<F, Column, BerkeleyChallengeTerm>) -> Self {
+        use PolishTokenForOCamlEvaluationOrder as Token;
+        let count = |n: u64| usize::try_from(n).expect("count fits in a usize");
         match t {
-            PolishToken::Constant(c) => FfiPolishToken::Constant(c.into()),
-            PolishToken::Challenge(c) => FfiPolishToken::Challenge(c),
-            PolishToken::Cell(v) => FfiPolishToken::Cell(v.col, v.row),
-            PolishToken::Dup => FfiPolishToken::Dup,
-            PolishToken::Pow(n) => {
-                FfiPolishToken::Pow(usize::try_from(n).expect("exponent fits in a usize"))
-            }
-            PolishToken::Add => FfiPolishToken::Add,
-            PolishToken::Mul => FfiPolishToken::Mul,
-            PolishToken::Sub => FfiPolishToken::Sub,
-            PolishToken::VanishesOnZeroKnowledgeAndPreviousRows => {
+            Token::Constant(c) => FfiPolishToken::Constant(c.into()),
+            Token::Challenge(c) => FfiPolishToken::Challenge(c),
+            Token::AlphaPow(n) => FfiPolishToken::AlphaPow(count(n)),
+            Token::Cell(v) => FfiPolishToken::Cell(v.col, v.row),
+            Token::VanishesOnZeroKnowledgeAndPreviousRows => {
                 FfiPolishToken::VanishesOnZeroKnowledgeAndPreviousRows
             }
-            PolishToken::UnnormalizedLagrangeBasis(i) => {
+            Token::UnnormalizedLagrangeBasis(i) => {
                 FfiPolishToken::UnnormalizedLagrangeBasis(i.zk_rows, i.offset as isize)
             }
-            PolishToken::Store => FfiPolishToken::Store,
-            PolishToken::Load(i) => FfiPolishToken::Load(i),
-            PolishToken::SkipIf(f, n) => FfiPolishToken::SkipIf(f, n),
-            PolishToken::SkipIfNot(f, n) => FfiPolishToken::SkipIfNot(f, n),
+            Token::Pow(n) => FfiPolishToken::Pow(count(n)),
+            Token::Double => FfiPolishToken::Double,
+            Token::Square => FfiPolishToken::Square,
+            Token::AddSecondAndFirst => FfiPolishToken::AddSecondAndFirst,
+            Token::SubFirstFromSecond => FfiPolishToken::SubFirstFromSecond,
+            Token::MulSecondByFirst => FfiPolishToken::MulSecondByFirst,
+            Token::PopIntoCache => FfiPolishToken::PopIntoCache,
+            Token::PushFromCache(i) => FfiPolishToken::PushFromCache(i),
+            Token::IfFeature(f, n) => FfiPolishToken::IfFeature(f, n),
+            Token::Else(n) => FfiPolishToken::Else(n),
         }
     }
 }

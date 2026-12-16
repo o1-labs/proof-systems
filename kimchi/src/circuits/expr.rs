@@ -1784,45 +1784,62 @@ pub trait OcamlOrderedPolishAtom<F, Column, ChallengeTerm> {
     fn emit_ocaml_ordered_polish(
         &self,
         next_slot: &mut usize,
-        res: &mut Vec<PolishToken<F, Column, ChallengeTerm>>,
+        res: &mut Vec<PolishTokenForOCamlEvaluationOrder<F, Column, ChallengeTerm>>,
     );
+
+    /// Whether this is the challenge `alpha`, whose powers the generated code
+    /// shares as `alpha_pow`.
+    fn is_alpha(&self) -> bool;
 }
 
-impl<F: Copy, Column, ChallengeTerm: Copy> OcamlOrderedPolishAtom<F, Column, ChallengeTerm>
-    for ConstantExprInner<F, ChallengeTerm>
+impl<'a, F: Copy, Column, ChallengeTerm: AlphaChallengeTerm<'a>>
+    OcamlOrderedPolishAtom<F, Column, ChallengeTerm> for ConstantExprInner<F, ChallengeTerm>
 {
     fn emit_ocaml_ordered_polish(
         &self,
         _next_slot: &mut usize,
-        res: &mut Vec<PolishToken<F, Column, ChallengeTerm>>,
+        res: &mut Vec<PolishTokenForOCamlEvaluationOrder<F, Column, ChallengeTerm>>,
     ) {
         match self {
-            ConstantExprInner::Challenge(c) => res.push(PolishToken::Challenge(*c)),
-            ConstantExprInner::Constant(c) => res.push(PolishToken::Constant(*c)),
+            ConstantExprInner::Challenge(c) => {
+                res.push(PolishTokenForOCamlEvaluationOrder::Challenge(*c))
+            }
+            ConstantExprInner::Constant(c) => {
+                res.push(PolishTokenForOCamlEvaluationOrder::Constant(*c))
+            }
         }
+    }
+
+    fn is_alpha(&self) -> bool {
+        matches!(self, ConstantExprInner::Challenge(c) if *c == ChallengeTerm::ALPHA)
     }
 }
 
-impl<F: Copy, Column: Copy, ChallengeTerm: Copy> OcamlOrderedPolishAtom<F, Column, ChallengeTerm>
+impl<'a, F: Copy, Column: Copy, ChallengeTerm: AlphaChallengeTerm<'a>>
+    OcamlOrderedPolishAtom<F, Column, ChallengeTerm>
     for ExprInner<ConstantExpr<F, ChallengeTerm>, Column>
 {
     fn emit_ocaml_ordered_polish(
         &self,
         next_slot: &mut usize,
-        res: &mut Vec<PolishToken<F, Column, ChallengeTerm>>,
+        res: &mut Vec<PolishTokenForOCamlEvaluationOrder<F, Column, ChallengeTerm>>,
     ) {
         match self {
             // A constant subexpression is its own hoisting scope, as in
             // `ocaml_str`.
             ExprInner::Constant(c) => c.to_ocaml_ordered_polish_(next_slot, res),
-            ExprInner::Cell(v) => res.push(PolishToken::Cell(*v)),
+            ExprInner::Cell(v) => res.push(PolishTokenForOCamlEvaluationOrder::Cell(*v)),
             ExprInner::VanishesOnZeroKnowledgeAndPreviousRows => {
-                res.push(PolishToken::VanishesOnZeroKnowledgeAndPreviousRows)
+                res.push(PolishTokenForOCamlEvaluationOrder::VanishesOnZeroKnowledgeAndPreviousRows)
             }
             ExprInner::UnnormalizedLagrangeBasis(i) => {
-                res.push(PolishToken::UnnormalizedLagrangeBasis(*i))
+                res.push(PolishTokenForOCamlEvaluationOrder::UnnormalizedLagrangeBasis(*i))
             }
         }
+    }
+
+    fn is_alpha(&self) -> bool {
+        matches!(self, ExprInner::Constant(Operations::Atom(c)) if OcamlOrderedPolishAtom::<F, Column, ChallengeTerm>::is_alpha(c))
     }
 }
 
@@ -1834,29 +1851,17 @@ impl<T> Operations<T> {
     /// operations, in the same order, as the generated code:
     ///
     /// - Binary operators emit their right operand before their left, as OCaml
-    ///   evaluates `(x OP y)` right-to-left. The left operand is therefore on
-    ///   top of the stack, and `Sub` computes `top - second`. This is the
-    ///   reverse of the convention of [`PolishToken::evaluate`].
+    ///   evaluates `(x OP y)` right-to-left; see
+    ///   [`PolishTokenForOCamlEvaluationOrder`].
     /// - Cached subexpressions are hoisted to the start of their scope in
     ///   ascending [`CacheId`] order, matching `ocaml_str`'s `let` bindings,
-    ///   each followed by `Store`; references to them become `Load`. As a
-    ///   hoisted value is not an operand where it is computed, `Store` moves it
-    ///   from the stack into the cache. This is unlike
-    ///   [`PolishToken::evaluate`], where `Store` leaves it on the stack.
-    /// - `IfFeature` is laid out as
-    ///   `[SkipIfNot(f, n_true); <true>; SkipIf(f, n_false); <false>]`.
-    ///
-    /// Three operations of the generated code have no token of their own, and
-    /// are emitted as patterns that an interpreter must recognise to call them:
-    ///
-    /// - `double(x)` is emitted as `[<x>; Dup; Add]`.
-    /// - `square(x)` is emitted as `[<x>; Dup; Mul]`.
-    /// - `alpha_pow(n)` is emitted as `[Challenge(alpha); Pow(n)]`.
-    ///
-    /// `Dup` occurs only in the first two.
+    ///   each followed by `PopIntoCache`; references to them become
+    ///   `PushFromCache`.
+    /// - `double`, `square`, `alpha_pow` and `if_feature` in the generated code
+    ///   are `Double`, `Square`, `AlphaPow` and `IfFeature`/`Else`.
     pub fn to_ocaml_ordered_polish<F, Column, ChallengeTerm>(
         &self,
-    ) -> Vec<PolishToken<F, Column, ChallengeTerm>>
+    ) -> Vec<PolishTokenForOCamlEvaluationOrder<F, Column, ChallengeTerm>>
     where
         T: OcamlOrderedPolishAtom<F, Column, ChallengeTerm>,
     {
@@ -1869,7 +1874,7 @@ impl<T> Operations<T> {
     fn to_ocaml_ordered_polish_<F, Column, ChallengeTerm>(
         &self,
         next_slot: &mut usize,
-        res: &mut Vec<PolishToken<F, Column, ChallengeTerm>>,
+        res: &mut Vec<PolishTokenForOCamlEvaluationOrder<F, Column, ChallengeTerm>>,
     ) where
         T: OcamlOrderedPolishAtom<F, Column, ChallengeTerm>,
     {
@@ -1881,7 +1886,7 @@ impl<T> Operations<T> {
         let mut slots = HashMap::new();
         for (id, e) in caches {
             e.to_ocaml_ordered_polish_(next_slot, res);
-            res.push(PolishToken::Store);
+            res.push(PolishTokenForOCamlEvaluationOrder::PopIntoCache);
             slots.insert(id, *next_slot);
             *next_slot += 1;
         }
@@ -1909,53 +1914,55 @@ impl<T> Operations<T> {
         &self,
         slots: &HashMap<CacheId, usize>,
         next_slot: &mut usize,
-        res: &mut Vec<PolishToken<F, Column, ChallengeTerm>>,
+        res: &mut Vec<PolishTokenForOCamlEvaluationOrder<F, Column, ChallengeTerm>>,
     ) where
         T: OcamlOrderedPolishAtom<F, Column, ChallengeTerm>,
     {
         use Operations::*;
+        use PolishTokenForOCamlEvaluationOrder as Token;
         match self {
             Atom(a) => a.emit_ocaml_ordered_polish(next_slot, res),
-            Pow(x, n) => {
-                x.emit_ocaml_ordered_body(slots, next_slot, res);
-                res.push(PolishToken::Pow(*n));
-            }
+            Pow(x, n) => match x.as_ref() {
+                Atom(a) if a.is_alpha() => res.push(Token::AlphaPow(*n)),
+                _ => {
+                    x.emit_ocaml_ordered_body(slots, next_slot, res);
+                    res.push(Token::Pow(*n));
+                }
+            },
             Double(x) => {
                 x.emit_ocaml_ordered_body(slots, next_slot, res);
-                res.push(PolishToken::Dup);
-                res.push(PolishToken::Add);
+                res.push(Token::Double);
             }
             Square(x) => {
                 x.emit_ocaml_ordered_body(slots, next_slot, res);
-                res.push(PolishToken::Dup);
-                res.push(PolishToken::Mul);
+                res.push(Token::Square);
             }
             Add(x, y) => {
                 y.emit_ocaml_ordered_body(slots, next_slot, res);
                 x.emit_ocaml_ordered_body(slots, next_slot, res);
-                res.push(PolishToken::Add);
+                res.push(Token::AddSecondAndFirst);
             }
             Sub(x, y) => {
                 y.emit_ocaml_ordered_body(slots, next_slot, res);
                 x.emit_ocaml_ordered_body(slots, next_slot, res);
-                res.push(PolishToken::Sub);
+                res.push(Token::SubFirstFromSecond);
             }
             Mul(x, y) => {
                 y.emit_ocaml_ordered_body(slots, next_slot, res);
                 x.emit_ocaml_ordered_body(slots, next_slot, res);
-                res.push(PolishToken::Mul);
+                res.push(Token::MulSecondByFirst);
             }
-            Cache(id, _) => res.push(PolishToken::Load(slots[id])),
+            Cache(id, _) => res.push(Token::PushFromCache(slots[id])),
             IfFeature(feature, if_true, if_false) => {
-                res.push(PolishToken::SkipIfNot(*feature, 0));
+                res.push(Token::IfFeature(*feature, 0));
                 let start = res.len();
                 if_true.emit_ocaml_ordered_body(slots, next_slot, res);
-                res[start - 1] = PolishToken::SkipIfNot(*feature, res.len() - start);
+                res[start - 1] = Token::IfFeature(*feature, res.len() - start);
 
-                res.push(PolishToken::SkipIf(*feature, 0));
+                res.push(Token::Else(0));
                 let start = res.len();
                 if_false.emit_ocaml_ordered_body(slots, next_slot, res);
-                res[start - 1] = PolishToken::SkipIf(*feature, res.len() - start);
+                res[start - 1] = Token::Else(res.len() - start);
             }
         }
     }
