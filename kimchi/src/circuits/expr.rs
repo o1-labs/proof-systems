@@ -1800,7 +1800,10 @@ impl<T> Operations<T> {
     ///   reverse of the convention of [`PolishToken::evaluate`].
     /// - Cached subexpressions are hoisted to the start of their scope in
     ///   ascending [`CacheId`] order, matching `ocaml_str`'s `let` bindings,
-    ///   each followed by `Store`; references to them become `Load`.
+    ///   each followed by `Store`; references to them become `Load`. As a
+    ///   hoisted value is not an operand where it is computed, `Store` moves it
+    ///   from the stack into the cache. This is unlike
+    ///   [`PolishToken::evaluate`], where `Store` leaves it on the stack.
     /// - `IfFeature` is laid out as
     ///   `[SkipIfNot(f, n_true); <true>; SkipIf(f, n_false); <false>]`.
     ///
