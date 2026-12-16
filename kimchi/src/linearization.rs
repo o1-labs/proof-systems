@@ -1,5 +1,5 @@
 //! This module implements the linearization.
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, string::String, vec::Vec};
 
 use crate::{
     alphas::Alphas,
@@ -31,11 +31,13 @@ use crate::{
 use crate::circuits::{
     berkeley_columns::Column,
     constraints::FeatureFlags,
-    expr::{ConstantExpr, Expr, FeatureFlag, Linearization, PolishToken},
-    gate::GateType,
+    expr::{ConstantExpr, ConstantTerm, Expr, FeatureFlag, Linearization, PolishToken},
+    gate::{CurrOrNext, GateType},
     wires::COLUMNS,
 };
 use ark_ff::{FftField, PrimeField, Zero};
+use num_bigint::BigUint;
+use serde::{Deserialize, Serialize};
 
 /// Get the expresion of constraints.
 ///
@@ -364,4 +366,133 @@ pub fn expr_linearization<F: PrimeField>(
     assert_eq!(linearization.index_terms.len(), 0);
 
     (linearization, powers_of_alpha)
+}
+
+/// A [`ConstantTerm`] with its field literal as a hex string, so that tokens
+/// of every field share one type that can cross an FFI. `Mds` is a tuple
+/// variant, as `ocaml_gen` rejects named-field variants.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "ocaml_types",
+    derive(ocaml::IntoValue, ocaml::FromValue, ocaml_gen::Enum)
+)]
+pub enum FfiConstantTerm {
+    EndoCoefficient,
+    Mds(usize, usize),
+    Literal(String),
+}
+
+/// A [`PolishToken`] over the Berkeley columns and challenges, in a shape that
+/// can cross an FFI: [`FfiConstantTerm`] in place of [`ConstantTerm`], counts
+/// as `usize`, and the `Variable` and `RowOffset` records flattened into their
+/// fields.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "ocaml_types",
+    derive(ocaml::IntoValue, ocaml::FromValue, ocaml_gen::Enum)
+)]
+pub enum FfiPolishToken {
+    Constant(FfiConstantTerm),
+    Challenge(BerkeleyChallengeTerm),
+    Cell(Column, CurrOrNext),
+    Dup,
+    Pow(usize),
+    Add,
+    Mul,
+    Sub,
+    VanishesOnZeroKnowledgeAndPreviousRows,
+    UnnormalizedLagrangeBasis(bool, isize),
+    Store,
+    Load(usize),
+    SkipIf(FeatureFlag, usize),
+    SkipIfNot(FeatureFlag, usize),
+}
+
+impl<F: PrimeField> From<ConstantTerm<F>> for FfiConstantTerm
+where
+    BigUint: From<F::BigInt>,
+{
+    fn from(c: ConstantTerm<F>) -> Self {
+        match c {
+            ConstantTerm::EndoCoefficient => FfiConstantTerm::EndoCoefficient,
+            ConstantTerm::Mds { row, col } => FfiConstantTerm::Mds(row, col),
+            ConstantTerm::Literal(x) => {
+                FfiConstantTerm::Literal(format!("{:#066X}", BigUint::from(x.into_bigint())))
+            }
+        }
+    }
+}
+
+impl<F: PrimeField> From<PolishToken<F, Column, BerkeleyChallengeTerm>> for FfiPolishToken
+where
+    BigUint: From<F::BigInt>,
+{
+    fn from(t: PolishToken<F, Column, BerkeleyChallengeTerm>) -> Self {
+        match t {
+            PolishToken::Constant(c) => FfiPolishToken::Constant(c.into()),
+            PolishToken::Challenge(c) => FfiPolishToken::Challenge(c),
+            PolishToken::Cell(v) => FfiPolishToken::Cell(v.col, v.row),
+            PolishToken::Dup => FfiPolishToken::Dup,
+            PolishToken::Pow(n) => {
+                FfiPolishToken::Pow(usize::try_from(n).expect("exponent fits in a usize"))
+            }
+            PolishToken::Add => FfiPolishToken::Add,
+            PolishToken::Mul => FfiPolishToken::Mul,
+            PolishToken::Sub => FfiPolishToken::Sub,
+            PolishToken::VanishesOnZeroKnowledgeAndPreviousRows => {
+                FfiPolishToken::VanishesOnZeroKnowledgeAndPreviousRows
+            }
+            PolishToken::UnnormalizedLagrangeBasis(i) => {
+                FfiPolishToken::UnnormalizedLagrangeBasis(i.zk_rows, i.offset as isize)
+            }
+            PolishToken::Store => FfiPolishToken::Store,
+            PolishToken::Load(i) => FfiPolishToken::Load(i),
+            PolishToken::SkipIf(f, n) => FfiPolishToken::SkipIf(f, n),
+            PolishToken::SkipIfNot(f, n) => FfiPolishToken::SkipIfNot(f, n),
+        }
+    }
+}
+
+/// The RPN tokens of a single linearization term, in OCaml evaluation order.
+pub type FfiTokens = Vec<FfiPolishToken>;
+
+/// The linearization of the kimchi circuit polynomial as RPN token streams, in
+/// OCaml evaluation order (see [`Expr::to_ocaml_ordered_polish`]).
+/// The constant term comes first, followed by the index terms keyed by their
+/// column (rendered as the column's `Debug` string).
+///
+/// `None` requests the feature-generic linearization (each optional gate behind
+/// an `IfFeature` branch), and `Some(flags)` requests a concrete linearization
+/// with exactly the enabled gates.
+pub fn linearization_tokens<F: PrimeField>(
+    feature_flags: Option<FeatureFlags>,
+) -> (FfiTokens, Vec<(String, FfiTokens)>)
+where
+    BigUint: From<F::BigInt>,
+{
+    let evaluated_cols = linearization_columns::<F>(feature_flags.as_ref());
+    let (linearization, _powers_of_alpha) = constraints_expr::<F>(feature_flags.as_ref(), true);
+
+    let Linearization {
+        constant_term,
+        mut index_terms,
+    } = linearization.linearize(evaluated_cols).unwrap();
+
+    // HashMap deliberately uses an unstable order; here we sort to ensure that
+    // the output is consistent.
+    index_terms.sort_by_key(|(x, _)| *x);
+
+    let ffi_tokens = |e: &Expr<ConstantExpr<F, BerkeleyChallengeTerm>, Column>| {
+        e.to_ocaml_ordered_polish()
+            .into_iter()
+            .map(FfiPolishToken::from)
+            .collect()
+    };
+    let constant = ffi_tokens(&constant_term);
+    let other_terms = index_terms
+        .iter()
+        .map(|(col, expr)| (format!("{:?}", col), ffi_tokens(expr)))
+        .collect();
+
+    (constant, other_terms)
 }
