@@ -1803,6 +1803,15 @@ impl<T> Operations<T> {
     ///   each followed by `Store`; references to them become `Load`.
     /// - `IfFeature` is laid out as
     ///   `[SkipIfNot(f, n_true); <true>; SkipIf(f, n_false); <false>]`.
+    ///
+    /// Three operations of the generated code have no token of their own, and
+    /// are emitted as patterns that an interpreter must recognise to call them:
+    ///
+    /// - `double(x)` is emitted as `[<x>; Dup; Add]`.
+    /// - `square(x)` is emitted as `[<x>; Dup; Mul]`.
+    /// - `alpha_pow(n)` is emitted as `[Challenge(alpha); Pow(n)]`.
+    ///
+    /// `Dup` occurs only in the first two.
     pub fn to_ocaml_ordered_polish<F, Column, ChallengeTerm>(
         &self,
     ) -> Vec<PolishToken<F, Column, ChallengeTerm>>
