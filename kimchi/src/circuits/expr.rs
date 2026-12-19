@@ -7,7 +7,8 @@ use crate::{
         gate::CurrOrNext,
         lookup::lookups::{LookupPattern, LookupPatterns},
         polynomials::{
-            foreign_field_common::KimchiForeignElement, permutation::eval_vanishes_on_last_n_rows,
+            foreign_field_common::KimchiForeignElement,
+            permutation::{eval_permutation_vanishing_polynomial, eval_vanishes_on_last_n_rows},
         },
     },
     collections::{HashMap, HashSet},
@@ -112,6 +113,8 @@ pub trait ColumnEnvironment<
     fn get_challenges(&self) -> &Challenges;
 
     fn vanishes_on_zero_knowledge_and_previous_rows(&self) -> &'a Evaluations<F, D<F>>;
+
+    fn permutation_vanishing_polynomial(&self) -> &'a Evaluations<F, D<F>>;
 
     /// Return the value `prod_{j != 1} (1 - omega^j)`, used for efficiently
     /// computing the evaluations of the unnormalized Lagrange basis polynomials.
@@ -605,6 +608,8 @@ pub enum ExprInner<C, Column> {
     Constant(C),
     Cell(Variable<Column>),
     VanishesOnZeroKnowledgeAndPreviousRows,
+    /// `(x - w^{n - zk_rows}) * (x - w^{n - zk_rows + 1}) * (x - w^{n - 1})`
+    PermutationVanishingPolynomial,
     /// UnnormalizedLagrangeBasis(i) is
     /// (x^n - 1) / (x - omega^i)
     UnnormalizedLagrangeBasis(RowOffset),
@@ -615,6 +620,7 @@ pub enum ExprInner<C, Column> {
 ///
 /// - `Cell(v)` for `v : Variable`
 /// - VanishesOnZeroKnowledgeAndPreviousRows
+/// - PermutationVanishingPolynomial
 /// - UnnormalizedLagrangeBasis(i) for `i : i32`
 ///
 /// This represents a PLONK "custom constraint", which enforces that
@@ -675,6 +681,7 @@ impl<T: Literal, Column: Clone> Literal for ExprInner<T, Column> {
             ExprInner::Constant(x) => ExprInner::Constant(x.as_literal(constants)),
             ExprInner::Cell(_)
             | ExprInner::VanishesOnZeroKnowledgeAndPreviousRows
+            | ExprInner::PermutationVanishingPolynomial
             | ExprInner::UnnormalizedLagrangeBasis(_) => self.clone(),
         }
     }
@@ -826,6 +833,8 @@ pub enum PolishToken<F, Column, ChallengeTerm> {
     Mul,
     Sub,
     VanishesOnZeroKnowledgeAndPreviousRows,
+    /// `(x - w^{n - zk_rows}) * (x - w^{n - zk_rows + 1}) * (x - w^{n - 1})`
+    PermutationVanishingPolynomial,
     UnnormalizedLagrangeBasis(RowOffset),
     Store,
     Load(usize),
@@ -882,6 +891,9 @@ impl<F: FftField, Column: Copy, ChallengeTerm: Copy> PolishToken<F, Column, Chal
                 Constant(Mds { row, col }) => stack.push(c.mds[*row][*col]),
                 VanishesOnZeroKnowledgeAndPreviousRows => {
                     stack.push(eval_vanishes_on_last_n_rows(d, c.zk_rows + 1, pt))
+                }
+                PermutationVanishingPolynomial => {
+                    stack.push(eval_permutation_vanishing_polynomial(d, c.zk_rows, pt))
                 }
                 UnnormalizedLagrangeBasis(i) => {
                     let offset = if i.zk_rows {
@@ -972,6 +984,7 @@ impl<C, Column> Expr<C, Column> {
             Double(x) => x.degree(d1_size, zk_rows),
             Atom(Constant(_)) => 0,
             Atom(VanishesOnZeroKnowledgeAndPreviousRows) => zk_rows + 1,
+            Atom(PermutationVanishingPolynomial) => 3,
             Atom(UnnormalizedLagrangeBasis(_)) => d1_size,
             Atom(Cell(_)) => d1_size,
             Square(x) => 2 * x.degree(d1_size, zk_rows),
@@ -1675,6 +1688,9 @@ impl<F: FftField, Column: Copy, ChallengeTerm: Copy> Expr<ConstantExpr<F, Challe
             Expr::Atom(ExprInner::VanishesOnZeroKnowledgeAndPreviousRows) => {
                 res.push(PolishToken::VanishesOnZeroKnowledgeAndPreviousRows);
             }
+            Expr::Atom(ExprInner::PermutationVanishingPolynomial) => {
+                res.push(PolishToken::PermutationVanishingPolynomial);
+            }
             Expr::Atom(ExprInner::UnnormalizedLagrangeBasis(i)) => {
                 res.push(PolishToken::UnnormalizedLagrangeBasis(*i));
             }
@@ -1756,6 +1772,8 @@ pub enum PolishTokenForOCamlEvaluationOrder<F, Column, ChallengeTerm> {
     AlphaPow(u64),
     Cell(Variable<Column>),
     VanishesOnZeroKnowledgeAndPreviousRows,
+    /// `(x - w^{n - zk_rows}) * (x - w^{n - zk_rows + 1}) * (x - w^{n - 1})`
+    PermutationVanishingPolynomial,
     UnnormalizedLagrangeBasis(RowOffset),
     Pow(u64),
     Double,
@@ -1831,6 +1849,9 @@ impl<'a, F: Copy, Column: Copy, ChallengeTerm: AlphaChallengeTerm<'a>>
             ExprInner::Cell(v) => res.push(PolishTokenForOCamlEvaluationOrder::Cell(*v)),
             ExprInner::VanishesOnZeroKnowledgeAndPreviousRows => {
                 res.push(PolishTokenForOCamlEvaluationOrder::VanishesOnZeroKnowledgeAndPreviousRows)
+            }
+            ExprInner::PermutationVanishingPolynomial => {
+                res.push(PolishTokenForOCamlEvaluationOrder::PermutationVanishingPolynomial)
             }
             ExprInner::UnnormalizedLagrangeBasis(i) => {
                 res.push(PolishTokenForOCamlEvaluationOrder::UnnormalizedLagrangeBasis(*i))
@@ -1988,6 +2009,7 @@ impl<F: FftField, Column: PartialEq + Copy, ChallengeTerm: Copy>
             Atom(VanishesOnZeroKnowledgeAndPreviousRows) => {
                 Atom(VanishesOnZeroKnowledgeAndPreviousRows)
             }
+            Atom(PermutationVanishingPolynomial) => Atom(PermutationVanishingPolynomial),
             Atom(UnnormalizedLagrangeBasis(i)) => Atom(UnnormalizedLagrangeBasis(*i)),
             Add(x, y) => x.evaluate_constants_(c, chals) + y.evaluate_constants_(c, chals),
             Mul(x, y) => x.evaluate_constants_(c, chals) * y.evaluate_constants_(c, chals),
@@ -2050,6 +2072,9 @@ impl<F: FftField, Column: PartialEq + Copy, ChallengeTerm: Copy>
             }
             Atom(VanishesOnZeroKnowledgeAndPreviousRows) => {
                 Ok(eval_vanishes_on_last_n_rows(d, c.zk_rows + 1, pt))
+            }
+            Atom(PermutationVanishingPolynomial) => {
+                Ok(eval_permutation_vanishing_polynomial(d, c.zk_rows, pt))
             }
             Atom(UnnormalizedLagrangeBasis(i)) => {
                 let offset = if i.zk_rows {
@@ -2142,6 +2167,9 @@ impl<F: FftField, Column: Copy> Expr<F, Column> {
             }
             Atom(VanishesOnZeroKnowledgeAndPreviousRows) => {
                 Ok(eval_vanishes_on_last_n_rows(d, zk_rows + 1, pt))
+            }
+            Atom(PermutationVanishingPolynomial) => {
+                Ok(eval_permutation_vanishing_polynomial(d, zk_rows, pt))
             }
             Atom(UnnormalizedLagrangeBasis(i)) => {
                 let offset = if i.zk_rows {
@@ -2305,6 +2333,11 @@ impl<F: FftField, Column: Copy> Expr<F, Column> {
                 domain: Domain::D8,
                 shift: 0,
                 evals: env.vanishes_on_zero_knowledge_and_previous_rows(),
+            },
+            Expr::Atom(ExprInner::PermutationVanishingPolynomial) => EvalResult::SubEvals {
+                domain: Domain::D8,
+                shift: 0,
+                evals: env.permutation_vanishing_polynomial(),
             },
             Expr::Atom(ExprInner::Constant(x)) => EvalResult::Constant(*x),
             Expr::Atom(ExprInner::UnnormalizedLagrangeBasis(i)) => {
@@ -2567,6 +2600,7 @@ where
                 x.is_constant(evaluated) && y.is_constant(evaluated)
             }
             Atom(VanishesOnZeroKnowledgeAndPreviousRows) => true,
+            Atom(PermutationVanishingPolynomial) => true,
             Atom(UnnormalizedLagrangeBasis(_)) => true,
             Cache(_, x) => x.is_constant(evaluated),
             IfFeature(_, e1, e2) => e1.is_constant(evaluated) && e2.is_constant(evaluated),
@@ -2616,6 +2650,7 @@ where
             Atom(VanishesOnZeroKnowledgeAndPreviousRows) => {
                 constant(Atom(VanishesOnZeroKnowledgeAndPreviousRows))
             }
+            Atom(PermutationVanishingPolynomial) => constant(Atom(PermutationVanishingPolynomial)),
             Atom(Constant(c)) => constant(Atom(Constant(c.clone()))),
             Atom(Cell(var)) => sing(vec![*var], Atom(Constant(F::one()))),
             Add(e1, e2) => {
@@ -3237,6 +3272,7 @@ where
             Atom(VanishesOnZeroKnowledgeAndPreviousRows) => {
                 "vanishes_on_zero_knowledge_and_previous_rows".to_string()
             }
+            Atom(PermutationVanishingPolynomial) => "permutation_vanishing_polynomial".to_string(),
             Add(x, y) => format!("({} + {})", x.ocaml(cache), y.ocaml(cache)),
             Mul(x, y) => format!("({} * {})", x.ocaml(cache), y.ocaml(cache)),
             Sub(x, y) => format!("({} - {})", x.ocaml(cache), y.ocaml(cache)),
@@ -3289,6 +3325,9 @@ where
             Atom(VanishesOnZeroKnowledgeAndPreviousRows) => {
                 "vanishes\\_on\\_zero\\_knowledge\\_and\\_previous\\_row".to_string()
             }
+            Atom(PermutationVanishingPolynomial) => {
+                "permutation\\_vanishing\\_polynomial".to_string()
+            }
             Add(x, y) => format!("({} + {})", x.latex(cache), y.latex(cache)),
             Mul(x, y) => format!("({} \\cdot {})", x.latex(cache), y.latex(cache)),
             Sub(x, y) => format!("({} - {})", x.latex(cache), y.latex(cache)),
@@ -3338,6 +3377,7 @@ where
             Atom(VanishesOnZeroKnowledgeAndPreviousRows) => {
                 "vanishes_on_zero_knowledge_and_previous_rows".to_string()
             }
+            Atom(PermutationVanishingPolynomial) => "permutation_vanishing_polynomial".to_string(),
             Add(x, y) => format!("({} + {})", x.text(cache), y.text(cache)),
             Mul(x, y) => format!("({} * {})", x.text(cache), y.text(cache)),
             Sub(x, y) => format!("({} - {})", x.text(cache), y.text(cache)),

@@ -40,7 +40,13 @@ use alloc::vec::Vec;
 //~ You can read more about why it looks like that in [this post](https://minaprotocol.com/blog/a-more-efficient-approach-to-zero-knowledge-for-plonk).
 //~
 use crate::{
-    circuits::{constraints::ConstraintSystem, wires::PERMUTS},
+    circuits::{
+        berkeley_columns::{witness_curr, BerkeleyChallengeTerm, Column, E},
+        constraints::ConstraintSystem,
+        expr::{Cache, ExprInner},
+        gate::CurrOrNext,
+        wires::PERMUTS,
+    },
     proof::{PointEvaluations, ProofEvaluations},
 };
 use ark_ff::{FftField, PrimeField};
@@ -396,6 +402,29 @@ where
             .collect();
         Evaluations::from_vec_and_domain(evals, D::new(n).unwrap())
     }
+}
+
+/// [`ConstraintSystem::perm_scalars`] as an expression.
+///
+/// Pickles' circuits depend on the order of these multiplications. Caching each
+/// partial product makes
+/// [`to_ocaml_ordered_polish`](crate::circuits::expr::Operations::to_ocaml_ordered_polish)
+/// compute it before the next factor.
+pub fn perm_scalars_expr<F: PrimeField>(alpha0: u32) -> E<F> {
+    let alpha = E::from(BerkeleyChallengeTerm::Alpha);
+    let beta = E::from(BerkeleyChallengeTerm::Beta);
+    let gamma = E::from(BerkeleyChallengeTerm::Gamma);
+    let sigma = |i| E::cell(Column::Permutation(i), CurrOrNext::Curr);
+
+    let mut cache = Cache::default();
+    let init = E::cell(Column::Z, CurrOrNext::Next)
+        * beta.clone()
+        * alpha.pow(alpha0.into())
+        * E::Atom(ExprInner::PermutationVanishingPolynomial);
+    let res = (0..PERMUTS - 1).fold(init, |acc, i| {
+        cache.cache(acc) * (gamma.clone() + beta.clone() * sigma(i) + witness_curr(i))
+    });
+    -res
 }
 
 impl<F: PrimeField> ConstraintSystem<F> {

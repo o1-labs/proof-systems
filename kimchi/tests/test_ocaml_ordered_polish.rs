@@ -4,17 +4,20 @@ use core::hash::{Hash, Hasher};
 use kimchi::{
     circuits::{
         berkeley_columns::{BerkeleyChallengeTerm, BerkeleyChallenges, Column},
-        constraints::FeatureFlags,
+        constraints::{ConstraintSystem, FeatureFlags},
         expr::{
             unnormalized_lagrange_basis, ColumnEvaluations, ConstantTerm, Constants, ExprError,
-            Linearization, PolishTokenForOCamlEvaluationOrder,
+            Linearization, PolishToken, PolishTokenForOCamlEvaluationOrder,
         },
         gate::CurrOrNext,
         lookup::lookups::{LookupFeatures, LookupPatterns},
-        polynomials::permutation::eval_vanishes_on_last_n_rows,
+        polynomials::permutation::{
+            self, eval_permutation_vanishing_polynomial, eval_vanishes_on_last_n_rows,
+        },
+        wires::COLUMNS,
     },
     linearization::{constraints_expr, linearization_columns},
-    proof::PointEvaluations,
+    proof::{PointEvaluations, ProofEvaluations},
 };
 use mina_curves::pasta::{Fp, Fq};
 use rand::{rngs::StdRng, SeedableRng};
@@ -64,6 +67,9 @@ fn evaluate_ocaml_ordered<F: FftField>(
             }
             Token::VanishesOnZeroKnowledgeAndPreviousRows => {
                 stack.push(eval_vanishes_on_last_n_rows(d, c.zk_rows + 1, pt))
+            }
+            Token::PermutationVanishingPolynomial => {
+                stack.push(eval_permutation_vanishing_polynomial(d, c.zk_rows, pt))
             }
             Token::UnnormalizedLagrangeBasis(i) => {
                 let offset = if i.zk_rows {
@@ -132,12 +138,9 @@ fn feature_flags(enabled: bool) -> FeatureFlags {
     }
 }
 
-/// Checks that every term of the linearization evaluates, from its
-/// OCaml-ordered tokens, to the value of the expression itself.
-fn check_linearization<F: PrimeField>(features: FeatureFlags) {
-    let rng = &mut StdRng::seed_from_u64(0);
-    let d = D::<F>::new(1 << 10).unwrap();
-    let pt = F::rand(rng);
+fn random_constants_and_challenges<F: PrimeField>(
+    rng: &mut StdRng,
+) -> (Constants<F>, BerkeleyChallenges<F>) {
     let mds = Box::leak(Box::new(core::array::from_fn(|_| {
         core::array::from_fn(|_| F::rand(rng))
     })));
@@ -152,6 +155,16 @@ fn check_linearization<F: PrimeField>(features: FeatureFlags) {
         gamma: F::rand(rng),
         joint_combiner: F::rand(rng),
     };
+    (c, chals)
+}
+
+/// Checks that every term of the linearization evaluates, from its
+/// OCaml-ordered tokens, to the value of the expression itself.
+fn check_linearization<F: PrimeField>(features: FeatureFlags) {
+    let rng = &mut StdRng::seed_from_u64(0);
+    let d = D::<F>::new(1 << 10).unwrap();
+    let pt = F::rand(rng);
+    let (c, chals) = random_constants_and_challenges(rng);
 
     let evaluated_cols = linearization_columns::<F>(Some(&features));
     let (linearization, _) = constraints_expr::<F>(Some(&features), true);
@@ -180,4 +193,42 @@ fn ocaml_ordered_polish_evaluates_as_expr_without_optional_gates() {
 fn ocaml_ordered_polish_evaluates_as_expr_with_all_optional_gates() {
     check_linearization::<Fp>(feature_flags(true));
     check_linearization::<Fq>(feature_flags(true));
+}
+
+fn check_perm_scalars<F: PrimeField>() {
+    let rng = &mut StdRng::seed_from_u64(0);
+    let d = D::<F>::new(1 << 10).unwrap();
+    let pt = F::rand(rng);
+    let (mut c, chals) = random_constants_and_challenges(rng);
+    c.zk_rows = 5;
+
+    let eval = |col| RandomEvaluations.evaluate(col).unwrap();
+    let zeros = [F::zero(); COLUMNS];
+    let mut evals = ProofEvaluations::dummy_with_witness_evaluations(zeros, zeros);
+    evals.w = core::array::from_fn(|i| eval(Column::Witness(i)));
+    evals.s = core::array::from_fn(|i| eval(Column::Permutation(i)));
+    evals.z = eval(Column::Z);
+
+    let alpha0 = 21;
+    let expected = ConstraintSystem::perm_scalars(
+        &evals,
+        chals.beta,
+        chals.gamma,
+        (alpha0..alpha0 + permutation::CONSTRAINTS).map(|i| chals.alpha.pow([i.into()])),
+        eval_permutation_vanishing_polynomial(d, c.zk_rows, pt),
+    );
+
+    let expr = permutation::perm_scalars_expr(alpha0);
+    let tokens = expr.to_ocaml_ordered_polish();
+    assert_eq!(evaluate_ocaml_ordered(&tokens, d, pt, &c, &chals), expected);
+    assert_eq!(
+        PolishToken::evaluate(&expr.to_polish(), d, pt, &evals, &c, &chals).unwrap(),
+        expected
+    );
+}
+
+#[test]
+fn perm_scalars_expr_evaluates_as_perm_scalars() {
+    check_perm_scalars::<Fp>();
+    check_perm_scalars::<Fq>();
 }

@@ -36,7 +36,7 @@ use crate::circuits::{
         PolishTokenForOCamlEvaluationOrder,
     },
     gate::{CurrOrNext, GateType},
-    wires::COLUMNS,
+    wires::{COLUMNS, PERMUTS},
 };
 use ark_ff::{FftField, PrimeField, Zero};
 use num_bigint::BigUint;
@@ -400,6 +400,7 @@ pub enum FfiPolishToken {
     AlphaPow(usize),
     Cell(Column, CurrOrNext),
     VanishesOnZeroKnowledgeAndPreviousRows,
+    PermutationVanishingPolynomial,
     UnnormalizedLagrangeBasis(bool, isize),
     Pow(usize),
     Double,
@@ -444,6 +445,7 @@ where
             Token::VanishesOnZeroKnowledgeAndPreviousRows => {
                 FfiPolishToken::VanishesOnZeroKnowledgeAndPreviousRows
             }
+            Token::PermutationVanishingPolynomial => FfiPolishToken::PermutationVanishingPolynomial,
             Token::UnnormalizedLagrangeBasis(i) => {
                 FfiPolishToken::UnnormalizedLagrangeBasis(i.zk_rows, i.offset as isize)
             }
@@ -469,6 +471,9 @@ pub type FfiTokens = Vec<FfiPolishToken>;
 /// The constant term comes first, followed by the index terms keyed by their
 /// column (rendered as the column's `Debug` string).
 ///
+/// Unlike [`expr_linearization`], the index terms include the permutation
+/// argument's, which the kimchi verifier adds separately.
+///
 /// `None` requests the feature-generic linearization (each optional gate behind
 /// an `IfFeature` branch), and `Some(flags)` requests a concrete linearization
 /// with exactly the enabled gates.
@@ -479,12 +484,21 @@ where
     BigUint: From<F::BigInt>,
 {
     let evaluated_cols = linearization_columns::<F>(feature_flags.as_ref());
-    let (linearization, _powers_of_alpha) = constraints_expr::<F>(feature_flags.as_ref(), true);
+    let (linearization, powers_of_alpha) = constraints_expr::<F>(feature_flags.as_ref(), true);
 
     let Linearization {
         constant_term,
         mut index_terms,
     } = linearization.linearize(evaluated_cols).unwrap();
+
+    let perm_alpha0 = powers_of_alpha
+        .get_exponents(ArgumentType::Permutation, 1)
+        .next()
+        .expect("missing power of alpha for permutation");
+    index_terms.push((
+        Column::Permutation(PERMUTS - 1),
+        permutation::perm_scalars_expr(perm_alpha0),
+    ));
 
     // HashMap deliberately uses an unstable order; here we sort to ensure that
     // the output is consistent.
