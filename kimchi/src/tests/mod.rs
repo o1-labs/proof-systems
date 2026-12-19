@@ -14,6 +14,8 @@ mod foreign_field_mul;
 mod framework;
 mod generic;
 mod keccak;
+#[cfg(all(feature = "bn254", feature = "prover"))]
+mod kzg;
 #[cfg(feature = "prover")]
 mod lazy_mode;
 mod lookup;

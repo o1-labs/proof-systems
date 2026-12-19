@@ -36,18 +36,6 @@ use {
     },
 };
 
-#[cfg(feature = "bn254")]
-mod kzg {
-    pub(super) use ark_bn254::{g1::Config as Bn254G1Config, Fr};
-    pub(super) use ark_ec::bn::Bn;
-    pub(super) use poly_commitment::{
-        kzg::{KZGProof, PairingSRS},
-        SRS,
-    };
-}
-#[cfg(feature = "bn254")]
-use kzg::*;
-
 type SpongeParams = PlonkSpongeConstantsKimchi;
 type BaseSponge<P> = DefaultFqSponge<P, SpongeParams, FULL_ROUNDS>;
 type ScalarSponge<Fr> = DefaultFrSponge<Fr, SpongeParams, FULL_ROUNDS>;
@@ -235,28 +223,4 @@ fn test_generic_gate_pub_empty() {
 
     #[cfg(not(feature = "prover"))]
     load_and_verify_fixture(include_bytes!("fixtures/test_generic_gate_pub_empty.bin"));
-}
-
-#[cfg(all(feature = "bn254", feature = "prover"))]
-#[test]
-fn test_generic_gate_kzg() {
-    let public = vec![Fr::from(3u8); 5];
-    let gates = create_circuit(0, public.len());
-
-    // create witness
-    let mut witness: [Vec<Fr>; COLUMNS] = array::from_fn(|_| vec![Fr::zero(); gates.len()]);
-    fill_in_witness(0, &mut witness, &public);
-
-    // create and verify proof based on the witness
-    <TestFramework<FULL_ROUNDS, _, KZGProof<Bn<ark_bn254::Config>>> as Default>::default()
-        .gates(gates)
-        .witness(witness)
-        .public_inputs(public)
-        .setup_with_custom_srs(|d1, srs_size| {
-            let srs = PairingSRS::create(srs_size);
-            srs.full_srs.get_lagrange_basis(d1);
-            srs
-        })
-        .prove_and_verify::<BaseSponge<Bn254G1Config>, ScalarSponge<Fr>>()
-        .unwrap();
 }
