@@ -11,7 +11,9 @@ use kimchi::{
         },
         gate::CurrOrNext,
         lookup::lookups::{LookupFeatures, LookupPatterns},
-        polynomials::permutation::eval_vanishes_on_last_n_rows,
+        polynomials::permutation::{
+            eval_permutation_vanishing_polynomial, eval_vanishes_on_last_n_rows,
+        },
     },
     linearization::{constraints_expr, linearization_columns},
     proof::PointEvaluations,
@@ -64,6 +66,9 @@ fn evaluate_ocaml_ordered<F: FftField>(
             }
             Token::VanishesOnZeroKnowledgeAndPreviousRows => {
                 stack.push(eval_vanishes_on_last_n_rows(d, c.zk_rows + 1, pt))
+            }
+            Token::PermutationVanishingPolynomial => {
+                stack.push(eval_permutation_vanishing_polynomial(d, c.zk_rows, pt))
             }
             Token::UnnormalizedLagrangeBasis(i) => {
                 let offset = if i.zk_rows {

@@ -170,6 +170,9 @@ pub trait MVPoly<F: PrimeField, const N: usize, const D: usize>:
                     ExprInner::VanishesOnZeroKnowledgeAndPreviousRows => {
                         unimplemented!("Not used in this context")
                     }
+                    ExprInner::PermutationVanishingPolynomial => {
+                        unimplemented!("Not used in this context")
+                    }
                     ExprInner::Constant(c) => Self::from_constant(c),
                     ExprInner::Cell(var) => {
                         Self::from_variable::<Column>(var, offset_next_row)
