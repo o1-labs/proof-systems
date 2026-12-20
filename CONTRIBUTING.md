@@ -31,7 +31,7 @@ make setup
 ```
 
 this also fetches the open MIPS tests used by the o1vm, a sparse checkout of the
-Optimism submodule.
+Optimism repository.
 
 ### Mac & Linux
 
