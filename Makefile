@@ -21,6 +21,8 @@ RISCV32_AS_FLAGS = --warn --fatal-warnings
 # The open MIPS tests come from the ethereum-optimism submodule. Only the
 # directory below is fetched (see the setup-open-mips-tests target).
 OPTIMISM_SUBMODULE_PATH = o1vm/ethereum-optimism
+OPTIMISM_URL = https://github.com/ethereum-optimism/optimism.git
+OPTIMISM_COMMIT = 4a487b8920daa9dc4b496d691d5f283f9bb659b1
 OPEN_MIPS_TESTS_SPARSE_PATH = cannon/mipsevm/open_mips_tests
 OPTIMISM_DIR = $(shell pwd)/${OPTIMISM_SUBMODULE_PATH}
 OPEN_MIPS_TESTS_SOURCE_DIR = ${OPTIMISM_DIR}/${OPEN_MIPS_TESTS_SPARSE_PATH}/test
@@ -86,18 +88,14 @@ setup-open-mips-tests: ## Fetch the open MIPS tests (sparse submodule checkout)
 			echo "Open MIPS tests already present."; \
 		else \
 			set -e; \
-			SHA=$$(git ls-tree HEAD ${OPTIMISM_SUBMODULE_PATH} | \
-				awk '{print $$3}'); \
-			URL=$$(git config -f .gitmodules \
-				submodule.${OPTIMISM_SUBMODULE_PATH}.url); \
-			echo "Fetching ${OPEN_MIPS_TESTS_SPARSE_PATH} at $$SHA"; \
+			echo "Fetching ${OPEN_MIPS_TESTS_SPARSE_PATH} at ${OPTIMISM_COMMIT}"; \
 			git submodule init ${OPTIMISM_SUBMODULE_PATH}; \
 			mkdir -p ${OPTIMISM_SUBMODULE_PATH}; \
 			cd ${OPTIMISM_SUBMODULE_PATH}; \
 			git init -q; \
-			git remote add origin "$$URL" 2>/dev/null || true; \
+			git remote add origin "${OPTIMISM_URL}" 2>/dev/null || true; \
 			git sparse-checkout set ${OPEN_MIPS_TESTS_SPARSE_PATH}; \
-			git fetch -q --depth 1 --filter=blob:none origin "$$SHA"; \
+			git fetch -q --depth 1 --filter=blob:none origin "${OPTIMISM_COMMIT}"; \
 			git checkout -q FETCH_HEAD; \
 		fi
 
