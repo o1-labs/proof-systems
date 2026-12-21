@@ -364,14 +364,18 @@ pub fn expr_linearization<F: PrimeField>(
 ) {
     let evaluated_cols = linearization_columns::<F>(feature_flags);
 
-    let (expr, powers_of_alpha) = constraints_expr(feature_flags, generic);
+    let (mut expr, powers_of_alpha) = constraints_expr(feature_flags, generic);
+    let permutation_alphas =
+        powers_of_alpha.get_exponents(ArgumentType::Permutation, permutation::CONSTRAINTS);
+    expr += Expr::combine_constraints(permutation_alphas, permutation::constraints());
 
     let linearization = expr
         .linearize(evaluated_cols)
         .unwrap()
         .map(|e| e.to_polish());
 
-    assert_eq!(linearization.index_terms.len(), 0);
+    // Only the last permutation column is not evaluated.
+    assert_eq!(linearization.index_terms.len(), 1);
 
     (linearization, powers_of_alpha)
 }
