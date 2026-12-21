@@ -445,6 +445,34 @@ pub fn perm_scalars_expr<F: PrimeField>(alpha0: u32) -> E<F> {
     -res
 }
 
+/// The constant term of the linearization of the first of the [`constraints`].
+///
+/// As with [`perm_scalars_expr`], pickles' circuits depend on the order of these
+/// multiplications.
+pub fn perm_constant_expr<F: PrimeField>(alpha0: u32) -> E<F> {
+    let alpha0 = E::from(BerkeleyChallengeTerm::Alpha).pow(alpha0.into());
+    let beta = || E::from(BerkeleyChallengeTerm::Beta);
+    let gamma = || E::from(BerkeleyChallengeTerm::Gamma);
+    let zkpm = || E::Atom(ExprInner::PermutationVanishingPolynomial);
+    let shift = |i| E::from(ConstantTerm::PermutationShift(i));
+    let sigma = |i| E::cell(Column::Permutation(i), CurrOrNext::Curr);
+    let z = |row| E::cell(Column::Z, row);
+
+    let mut cache = Cache::default();
+    let init =
+        (witness_curr(PERMUTS - 1) + gamma()) * z(CurrOrNext::Next) * alpha0.clone() * zkpm();
+    let sigmas = (0..PERMUTS - 1).fold(init, |acc, i| {
+        (beta() * sigma(i) + witness_curr(i) + gamma()) * acc
+    });
+    let sigmas = cache.cache(sigmas);
+    let init = alpha0 * zkpm() * z(CurrOrNext::Curr);
+    let shifts = (0..PERMUTS).fold(init, |acc, i| {
+        cache.cache(acc)
+            * (gamma() + beta() * E::Atom(ExprInner::Identity) * shift(i) + witness_curr(i))
+    });
+    shifts - sigmas
+}
+
 #[cfg(feature = "prover")]
 impl<const FULL_ROUNDS: usize, F, G, Srs> ProverIndex<FULL_ROUNDS, G, Srs>
 where
