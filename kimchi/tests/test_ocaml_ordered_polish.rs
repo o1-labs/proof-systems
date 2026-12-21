@@ -79,6 +79,7 @@ fn evaluate_ocaml_ordered<F: FftField>(
                 };
                 stack.push(unnormalized_lagrange_basis(&d, offset, &pt))
             }
+            Token::Identity => stack.push(pt),
             Token::Pow(n) => {
                 let x = stack.pop().unwrap();
                 stack.push(x.pow([*n]))

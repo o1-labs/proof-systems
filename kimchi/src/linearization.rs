@@ -402,6 +402,7 @@ pub enum FfiPolishToken {
     VanishesOnZeroKnowledgeAndPreviousRows,
     PermutationVanishingPolynomial,
     UnnormalizedLagrangeBasis(bool, isize),
+    Identity,
     Pow(usize),
     Double,
     Square,
@@ -449,6 +450,7 @@ where
             Token::UnnormalizedLagrangeBasis(i) => {
                 FfiPolishToken::UnnormalizedLagrangeBasis(i.zk_rows, i.offset as isize)
             }
+            Token::Identity => FfiPolishToken::Identity,
             Token::Pow(n) => FfiPolishToken::Pow(count(n)),
             Token::Double => FfiPolishToken::Double,
             Token::Square => FfiPolishToken::Square,

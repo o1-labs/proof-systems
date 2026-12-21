@@ -1,7 +1,10 @@
 #![cfg(feature = "prover")]
 
 use ark_ff::{Field, One, UniformRand, Zero};
-use ark_poly::{domain::EvaluationDomain, univariate::DensePolynomial};
+use ark_poly::{
+    domain::EvaluationDomain, univariate::DensePolynomial, DenseUVPolynomial, Evaluations,
+    Radix2EvaluationDomain,
+};
 use core::array;
 use kimchi::{
     circuits::{
@@ -51,7 +54,18 @@ fn test_degree_tracking() {
     expr += index(GateType::CompleteAdd);
     let expr = expr.pow(9);
 
-    // create a dummy env
+    // this should panic as we don't have a domain large enough
+    evaluations_in_dummy_env(&expr);
+}
+
+#[test]
+fn test_identity_evaluations() {
+    let expr: E<Fp> = Expr::Atom(ExprInner::Identity);
+    let x = DensePolynomial::from_coefficients_slice(&[Fp::zero(), Fp::one()]);
+    assert_eq!(evaluations_in_dummy_env(&expr).interpolate(), x);
+}
+
+fn evaluations_in_dummy_env(expr: &E<Fp>) -> Evaluations<Fp, Radix2EvaluationDomain<Fp>> {
     let one = Fp::from(1u32);
     let gates = vec![
         CircuitGate::create_generic_gadget(
@@ -108,8 +122,7 @@ fn test_degree_tracking() {
         lookup: None,
     };
 
-    // this should panic as we don't have a domain large enough
-    expr.evaluations(&env);
+    expr.evaluations(&env)
 }
 
 #[test]
