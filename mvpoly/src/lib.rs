@@ -118,6 +118,9 @@ pub trait MVPoly<F: PrimeField, const N: usize, const D: usize>:
                     }) => {
                         unimplemented!("The constant Mds is not supposed to be used in this context")
                     }
+                    ConstantExprInner::Constant(ConstantTerm::PermutationShift(_)) => {
+                        unimplemented!("The constant PermutationShift is not supposed to be used in this context")
+                    }
                     ConstantExprInner::Constant(ConstantTerm::Literal(c)) => Self::from(c),
                 }
             }

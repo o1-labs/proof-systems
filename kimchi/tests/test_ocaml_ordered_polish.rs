@@ -14,7 +14,7 @@ use kimchi::{
         polynomials::permutation::{
             self, eval_permutation_vanishing_polynomial, eval_vanishes_on_last_n_rows,
         },
-        wires::COLUMNS,
+        wires::{COLUMNS, PERMUTS},
     },
     linearization::{constraints_expr, linearization_columns},
     proof::{PointEvaluations, ProofEvaluations},
@@ -55,6 +55,9 @@ fn evaluate_ocaml_ordered<F: FftField>(
         match token {
             Token::Constant(ConstantTerm::EndoCoefficient) => stack.push(c.endo_coefficient),
             Token::Constant(ConstantTerm::Mds { row, col }) => stack.push(c.mds[*row][*col]),
+            Token::Constant(ConstantTerm::PermutationShift(i)) => {
+                stack.push(c.permutation_shifts[*i])
+            }
             Token::Constant(ConstantTerm::Literal(x)) => stack.push(*x),
             Token::Challenge(chal) => stack.push(chals[*chal]),
             Token::AlphaPow(n) => stack.push(chals.alpha.pow([*n])),
@@ -148,6 +151,7 @@ fn random_constants_and_challenges<F: PrimeField>(
     let c = Constants {
         endo_coefficient: F::rand(rng),
         mds,
+        permutation_shifts: (0..PERMUTS).map(|_| F::rand(rng)).collect(),
         zk_rows: 3,
     };
     let chals = BerkeleyChallenges {

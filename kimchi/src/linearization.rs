@@ -382,6 +382,7 @@ pub fn expr_linearization<F: PrimeField>(
 pub enum FfiConstantTerm {
     EndoCoefficient,
     Mds(usize, usize),
+    PermutationShift(usize),
     Literal(String),
 }
 
@@ -423,6 +424,7 @@ where
         match c {
             ConstantTerm::EndoCoefficient => FfiConstantTerm::EndoCoefficient,
             ConstantTerm::Mds { row, col } => FfiConstantTerm::Mds(row, col),
+            ConstantTerm::PermutationShift(i) => FfiConstantTerm::PermutationShift(i),
             ConstantTerm::Literal(x) => {
                 FfiConstantTerm::Literal(format!("{:#066X}", BigUint::from(x.into_bigint())))
             }

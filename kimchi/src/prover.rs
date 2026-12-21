@@ -751,6 +751,7 @@ where
                 constants: Constants {
                     endo_coefficient: index.cs.endo,
                     mds,
+                    permutation_shifts: index.cs.shift.to_vec(),
                     zk_rows: index.cs.zk_rows,
                 },
                 challenges: BerkeleyChallenges {

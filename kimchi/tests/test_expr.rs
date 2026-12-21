@@ -97,6 +97,7 @@ fn evaluations_in_dummy_env(expr: &E<Fp>) -> Evaluations<Fp, Radix2EvaluationDom
         constants: Constants {
             endo_coefficient: one,
             mds: &Vesta::sponge_params().mds,
+            permutation_shifts: index.cs.shift.to_vec(),
             zk_rows: 3,
         },
         challenges: BerkeleyChallenges {

@@ -163,6 +163,7 @@ where
     let constants = Constants {
         endo_coefficient: *endo_r,
         mds: &G::sponge_params().mds,
+        permutation_shifts: vec![],
         zk_rows: 0,
     };
     let numerator_zeta = PolishToken::evaluate(

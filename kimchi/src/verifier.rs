@@ -464,6 +464,7 @@ where
             let constants = Constants {
                 endo_coefficient: index.endo,
                 mds: &G::sponge_params().mds,
+                permutation_shifts: index.shift.to_vec(),
                 zk_rows,
             };
             let challenges = BerkeleyChallenges {
@@ -917,6 +918,7 @@ where
             let constants = Constants {
                 endo_coefficient: verifier_index.endo,
                 mds: &G::sponge_params().mds,
+                permutation_shifts: verifier_index.shift.to_vec(),
                 zk_rows,
             };
             let challenges = BerkeleyChallenges {
