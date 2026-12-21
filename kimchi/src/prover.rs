@@ -764,6 +764,7 @@ where
                 },
                 witness: &lagrange.this.w,
                 coefficient: &column_evaluations.coefficients8,
+                permutation: &column_evaluations.permutation_coefficients8,
                 vanishes_on_zero_knowledge_and_previous_rows: &index
                     .cs
                     .precomputations()

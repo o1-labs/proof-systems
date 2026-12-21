@@ -108,6 +108,7 @@ fn evaluations_in_dummy_env(expr: &E<Fp>) -> Evaluations<Fp, Radix2EvaluationDom
         },
         witness: &domain_evals.this.w,
         coefficient: &index.column_evaluations.get().coefficients8,
+        permutation: &index.column_evaluations.get().permutation_coefficients8,
         vanishes_on_zero_knowledge_and_previous_rows: &index
             .cs
             .precomputations()
