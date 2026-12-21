@@ -225,8 +225,35 @@ fn check_perm_scalars<F: PrimeField>() {
     assert_eq!(evaluate_ocaml_ordered(&tokens, d, pt, &c, &chals), expected);
 }
 
+fn check_perm_constant<F: PrimeField>() {
+    let rng = &mut StdRng::seed_from_u64(0);
+    let d = D::<F>::new(1 << 10).unwrap();
+    let pt = F::rand(rng);
+    let (mut c, chals) = random_constants_and_challenges(rng);
+    c.zk_rows = 5;
+
+    let alpha0 = 21;
+    let constraint = permutation::constraints().into_iter().take(1).collect();
+    let Linearization { constant_term, .. } =
+        E::<F>::combine_constraints(alpha0..=alpha0, constraint)
+            .linearize(linearization_columns::<F>(Some(&feature_flags(false))))
+            .unwrap();
+    let expected = constant_term
+        .evaluate_(d, pt, &RandomEvaluations, &c, &chals)
+        .unwrap();
+
+    let tokens = permutation::perm_constant_expr(alpha0).to_ocaml_ordered_polish();
+    assert_eq!(evaluate_ocaml_ordered(&tokens, d, pt, &c, &chals), expected);
+}
+
 #[test]
 fn perm_scalars_expr_evaluates_as_linearized_constraints() {
     check_perm_scalars::<Fp>();
     check_perm_scalars::<Fq>();
+}
+
+#[test]
+fn perm_constant_expr_evaluates_as_linearized_constraint() {
+    check_perm_constant::<Fp>();
+    check_perm_constant::<Fq>();
 }
