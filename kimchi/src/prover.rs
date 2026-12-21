@@ -751,6 +751,7 @@ where
                 constants: Constants {
                     endo_coefficient: index.cs.endo,
                     mds,
+                    permutation_shifts: index.cs.shift.to_vec(),
                     zk_rows: index.cs.zk_rows,
                 },
                 challenges: BerkeleyChallenges {
@@ -763,6 +764,7 @@ where
                 },
                 witness: &lagrange.this.w,
                 coefficient: &column_evaluations.coefficients8,
+                permutation: &column_evaluations.permutation_coefficients8,
                 vanishes_on_zero_knowledge_and_previous_rows: &index
                     .cs
                     .precomputations()
@@ -1142,18 +1144,9 @@ where
                 // that we can drop the coefficient forms of the index polynomials from
                 // the constraint system struct
 
-                // permutation (not part of linearization yet)
-                let alphas =
-                    all_alphas.get_alphas(ArgumentType::Permutation, permutation::CONSTRAINTS);
-                let f = index.perm_lnrz(&evals, zeta, beta, gamma, alphas);
-
                 // the circuit polynomial
-                let f = {
-                    let (_lin_constant, mut lin) =
-                        index.linearization.to_polynomial(&env, zeta, &evals);
-                    lin += &f;
-                    lin.interpolate()
-                };
+                let (_lin_constant, f) = index.linearization.to_polynomial(&env, zeta, &evals);
+                let f = f.interpolate();
 
                 // The constraint environment and the d8 evaluations it borrows
                 // (`lagrange`, and the lookup table / sorted / aggregation

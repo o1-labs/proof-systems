@@ -3,21 +3,21 @@ use ark_poly::{EvaluationDomain, Radix2EvaluationDomain as D};
 use core::hash::{Hash, Hasher};
 use kimchi::{
     circuits::{
-        berkeley_columns::{BerkeleyChallengeTerm, BerkeleyChallenges, Column},
-        constraints::{ConstraintSystem, FeatureFlags},
+        berkeley_columns::{BerkeleyChallengeTerm, BerkeleyChallenges, Column, E},
+        constraints::FeatureFlags,
         expr::{
             unnormalized_lagrange_basis, ColumnEvaluations, ConstantTerm, Constants, ExprError,
-            Linearization, PolishToken, PolishTokenForOCamlEvaluationOrder,
+            Linearization, PolishTokenForOCamlEvaluationOrder,
         },
         gate::CurrOrNext,
         lookup::lookups::{LookupFeatures, LookupPatterns},
         polynomials::permutation::{
             self, eval_permutation_vanishing_polynomial, eval_vanishes_on_last_n_rows,
         },
-        wires::COLUMNS,
+        wires::PERMUTS,
     },
     linearization::{constraints_expr, linearization_columns},
-    proof::{PointEvaluations, ProofEvaluations},
+    proof::PointEvaluations,
 };
 use mina_curves::pasta::{Fp, Fq};
 use rand::{rngs::StdRng, SeedableRng};
@@ -55,6 +55,9 @@ fn evaluate_ocaml_ordered<F: FftField>(
         match token {
             Token::Constant(ConstantTerm::EndoCoefficient) => stack.push(c.endo_coefficient),
             Token::Constant(ConstantTerm::Mds { row, col }) => stack.push(c.mds[*row][*col]),
+            Token::Constant(ConstantTerm::PermutationShift(i)) => {
+                stack.push(c.permutation_shifts[*i])
+            }
             Token::Constant(ConstantTerm::Literal(x)) => stack.push(*x),
             Token::Challenge(chal) => stack.push(chals[*chal]),
             Token::AlphaPow(n) => stack.push(chals.alpha.pow([*n])),
@@ -79,6 +82,7 @@ fn evaluate_ocaml_ordered<F: FftField>(
                 };
                 stack.push(unnormalized_lagrange_basis(&d, offset, &pt))
             }
+            Token::Identity => stack.push(pt),
             Token::Pow(n) => {
                 let x = stack.pop().unwrap();
                 stack.push(x.pow([*n]))
@@ -147,6 +151,7 @@ fn random_constants_and_challenges<F: PrimeField>(
     let c = Constants {
         endo_coefficient: F::rand(rng),
         mds,
+        permutation_shifts: (0..PERMUTS).map(|_| F::rand(rng)).collect(),
         zk_rows: 3,
     };
     let chals = BerkeleyChallenges {
@@ -202,33 +207,26 @@ fn check_perm_scalars<F: PrimeField>() {
     let (mut c, chals) = random_constants_and_challenges(rng);
     c.zk_rows = 5;
 
-    let eval = |col| RandomEvaluations.evaluate(col).unwrap();
-    let zeros = [F::zero(); COLUMNS];
-    let mut evals = ProofEvaluations::dummy_with_witness_evaluations(zeros, zeros);
-    evals.w = core::array::from_fn(|i| eval(Column::Witness(i)));
-    evals.s = core::array::from_fn(|i| eval(Column::Permutation(i)));
-    evals.z = eval(Column::Z);
-
     let alpha0 = 21;
-    let expected = ConstraintSystem::perm_scalars(
-        &evals,
-        chals.beta,
-        chals.gamma,
-        (alpha0..alpha0 + permutation::CONSTRAINTS).map(|i| chals.alpha.pow([i.into()])),
-        eval_permutation_vanishing_polynomial(d, c.zk_rows, pt),
-    );
+    let alphas = alpha0..alpha0 + permutation::CONSTRAINTS;
+    let Linearization { index_terms, .. } =
+        E::<F>::combine_constraints(alphas, permutation::constraints())
+            .linearize(linearization_columns::<F>(Some(&feature_flags(false))))
+            .unwrap();
+    let [(col, index_term)] = &index_terms[..] else {
+        panic!("only the last permutation column is not evaluated")
+    };
+    assert_eq!(*col, Column::Permutation(PERMUTS - 1));
+    let expected = index_term
+        .evaluate_(d, pt, &RandomEvaluations, &c, &chals)
+        .unwrap();
 
-    let expr = permutation::perm_scalars_expr(alpha0);
-    let tokens = expr.to_ocaml_ordered_polish();
+    let tokens = permutation::perm_scalars_expr(alpha0).to_ocaml_ordered_polish();
     assert_eq!(evaluate_ocaml_ordered(&tokens, d, pt, &c, &chals), expected);
-    assert_eq!(
-        PolishToken::evaluate(&expr.to_polish(), d, pt, &evals, &c, &chals).unwrap(),
-        expected
-    );
 }
 
 #[test]
-fn perm_scalars_expr_evaluates_as_perm_scalars() {
+fn perm_scalars_expr_evaluates_as_linearized_constraints() {
     check_perm_scalars::<Fp>();
     check_perm_scalars::<Fq>();
 }

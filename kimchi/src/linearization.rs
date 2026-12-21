@@ -312,6 +312,11 @@ pub fn linearization_columns<F: FftField>(feature_flags: Option<&FeatureFlags>) 
     // the permutation polynomial
     h.insert(Z);
 
+    // the permutation columns, except the last, which is not evaluated
+    for i in 0..PERMUTS - 1 {
+        h.insert(Permutation(i));
+    }
+
     // the poseidon selector polynomial
     h.insert(Index(GateType::Poseidon));
 
@@ -359,14 +364,18 @@ pub fn expr_linearization<F: PrimeField>(
 ) {
     let evaluated_cols = linearization_columns::<F>(feature_flags);
 
-    let (expr, powers_of_alpha) = constraints_expr(feature_flags, generic);
+    let (mut expr, powers_of_alpha) = constraints_expr(feature_flags, generic);
+    let permutation_alphas =
+        powers_of_alpha.get_exponents(ArgumentType::Permutation, permutation::CONSTRAINTS);
+    expr += Expr::combine_constraints(permutation_alphas, permutation::constraints());
 
     let linearization = expr
         .linearize(evaluated_cols)
         .unwrap()
         .map(|e| e.to_polish());
 
-    assert_eq!(linearization.index_terms.len(), 0);
+    // Only the last permutation column is not evaluated.
+    assert_eq!(linearization.index_terms.len(), 1);
 
     (linearization, powers_of_alpha)
 }
@@ -382,6 +391,7 @@ pub fn expr_linearization<F: PrimeField>(
 pub enum FfiConstantTerm {
     EndoCoefficient,
     Mds(usize, usize),
+    PermutationShift(usize),
     Literal(String),
 }
 
@@ -402,6 +412,7 @@ pub enum FfiPolishToken {
     VanishesOnZeroKnowledgeAndPreviousRows,
     PermutationVanishingPolynomial,
     UnnormalizedLagrangeBasis(bool, isize),
+    Identity,
     Pow(usize),
     Double,
     Square,
@@ -422,6 +433,7 @@ where
         match c {
             ConstantTerm::EndoCoefficient => FfiConstantTerm::EndoCoefficient,
             ConstantTerm::Mds { row, col } => FfiConstantTerm::Mds(row, col),
+            ConstantTerm::PermutationShift(i) => FfiConstantTerm::PermutationShift(i),
             ConstantTerm::Literal(x) => {
                 FfiConstantTerm::Literal(format!("{:#066X}", BigUint::from(x.into_bigint())))
             }
@@ -449,6 +461,7 @@ where
             Token::UnnormalizedLagrangeBasis(i) => {
                 FfiPolishToken::UnnormalizedLagrangeBasis(i.zk_rows, i.offset as isize)
             }
+            Token::Identity => FfiPolishToken::Identity,
             Token::Pow(n) => FfiPolishToken::Pow(count(n)),
             Token::Double => FfiPolishToken::Double,
             Token::Square => FfiPolishToken::Square,
