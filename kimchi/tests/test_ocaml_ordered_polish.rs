@@ -3,7 +3,7 @@ use ark_poly::{EvaluationDomain, Radix2EvaluationDomain as D};
 use core::hash::{Hash, Hasher};
 use kimchi::{
     circuits::{
-        berkeley_columns::{BerkeleyChallengeTerm, BerkeleyChallenges, Column},
+        berkeley_columns::{BerkeleyChallengeTerm, BerkeleyChallenges, Column, E},
         constraints::{ConstraintSystem, FeatureFlags},
         expr::{
             unnormalized_lagrange_basis, ColumnEvaluations, ConstantTerm, Constants, ExprError,
@@ -228,6 +228,20 @@ fn check_perm_scalars<F: PrimeField>() {
     assert_eq!(evaluate_ocaml_ordered(&tokens, d, pt, &c, &chals), expected);
     assert_eq!(
         PolishToken::evaluate(&expr.to_polish(), d, pt, &evals, &c, &chals).unwrap(),
+        expected
+    );
+
+    let alphas = alpha0..alpha0 + permutation::CONSTRAINTS;
+    let Linearization { index_terms, .. } =
+        E::<F>::combine_constraints(alphas, permutation::constraints())
+            .linearize(linearization_columns::<F>(Some(&feature_flags(false))))
+            .unwrap();
+    let [(col, index_term)] = &index_terms[..] else {
+        panic!("only the last permutation column is not evaluated")
+    };
+    assert_eq!(*col, Column::Permutation(PERMUTS - 1));
+    assert_eq!(
+        index_term.evaluate_(d, pt, &evals, &c, &chals).unwrap(),
         expected
     );
 }

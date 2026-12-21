@@ -312,6 +312,11 @@ pub fn linearization_columns<F: FftField>(feature_flags: Option<&FeatureFlags>) 
     // the permutation polynomial
     h.insert(Z);
 
+    // the permutation columns, except the last, which is not evaluated
+    for i in 0..PERMUTS - 1 {
+        h.insert(Permutation(i));
+    }
+
     // the poseidon selector polynomial
     h.insert(Index(GateType::Poseidon));
 
