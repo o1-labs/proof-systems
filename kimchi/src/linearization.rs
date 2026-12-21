@@ -481,18 +481,20 @@ pub type FfiTokens = Vec<FfiPolishToken>;
 
 /// The linearization of the kimchi circuit polynomial as RPN token streams, in
 /// OCaml evaluation order (see [`Expr::to_ocaml_ordered_polish`]).
-/// The constant term comes first, followed by the index terms keyed by their
-/// column (rendered as the column's `Debug` string).
+/// The constant term of the gates and lookups comes first, then that of the
+/// permutation argument's main constraint, followed by the index terms keyed by
+/// their column (rendered as the column's `Debug` string).
 ///
-/// Unlike [`expr_linearization`], the index terms include the permutation
-/// argument's, which the kimchi verifier adds separately.
+/// Unlike [`expr_linearization`], this omits the permutation argument's boundary
+/// constraints. Pickles computes them with a single division, which expressions
+/// cannot represent.
 ///
 /// `None` requests the feature-generic linearization (each optional gate behind
 /// an `IfFeature` branch), and `Some(flags)` requests a concrete linearization
 /// with exactly the enabled gates.
 pub fn linearization_tokens<F: PrimeField>(
     feature_flags: Option<FeatureFlags>,
-) -> (FfiTokens, Vec<(String, FfiTokens)>)
+) -> (FfiTokens, FfiTokens, Vec<(String, FfiTokens)>)
 where
     BigUint: From<F::BigInt>,
 {
@@ -524,10 +526,11 @@ where
             .collect()
     };
     let constant = ffi_tokens(&constant_term);
+    let perm_constant = ffi_tokens(&permutation::perm_constant_expr(perm_alpha0));
     let other_terms = index_terms
         .iter()
         .map(|(col, expr)| (format!("{:?}", col), ffi_tokens(expr)))
         .collect();
 
-    (constant, other_terms)
+    (constant, perm_constant, other_terms)
 }

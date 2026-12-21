@@ -71,7 +71,7 @@ pub fn fq_linearization_strings() -> (String, Vec<(String, String)>) {
 #[ocaml::func]
 pub fn fp_linearization_tokens(
     feature_flags: Option<FeatureFlags>,
-) -> (FfiTokens, Vec<(String, FfiTokens)>) {
+) -> (FfiTokens, FfiTokens, Vec<(String, FfiTokens)>) {
     linearization_tokens::<mina_curves::pasta::Fp>(feature_flags)
 }
 
@@ -79,6 +79,6 @@ pub fn fp_linearization_tokens(
 #[ocaml::func]
 pub fn fq_linearization_tokens(
     feature_flags: Option<FeatureFlags>,
-) -> (FfiTokens, Vec<(String, FfiTokens)>) {
+) -> (FfiTokens, FfiTokens, Vec<(String, FfiTokens)>) {
     linearization_tokens::<mina_curves::pasta::Fq>(feature_flags)
 }
