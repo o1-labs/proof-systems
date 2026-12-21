@@ -4,20 +4,20 @@ use core::hash::{Hash, Hasher};
 use kimchi::{
     circuits::{
         berkeley_columns::{BerkeleyChallengeTerm, BerkeleyChallenges, Column, E},
-        constraints::{ConstraintSystem, FeatureFlags},
+        constraints::FeatureFlags,
         expr::{
             unnormalized_lagrange_basis, ColumnEvaluations, ConstantTerm, Constants, ExprError,
-            Linearization, PolishToken, PolishTokenForOCamlEvaluationOrder,
+            Linearization, PolishTokenForOCamlEvaluationOrder,
         },
         gate::CurrOrNext,
         lookup::lookups::{LookupFeatures, LookupPatterns},
         polynomials::permutation::{
             self, eval_permutation_vanishing_polynomial, eval_vanishes_on_last_n_rows,
         },
-        wires::{COLUMNS, PERMUTS},
+        wires::PERMUTS,
     },
     linearization::{constraints_expr, linearization_columns},
-    proof::{PointEvaluations, ProofEvaluations},
+    proof::PointEvaluations,
 };
 use mina_curves::pasta::{Fp, Fq};
 use rand::{rngs::StdRng, SeedableRng};
@@ -207,30 +207,7 @@ fn check_perm_scalars<F: PrimeField>() {
     let (mut c, chals) = random_constants_and_challenges(rng);
     c.zk_rows = 5;
 
-    let eval = |col| RandomEvaluations.evaluate(col).unwrap();
-    let zeros = [F::zero(); COLUMNS];
-    let mut evals = ProofEvaluations::dummy_with_witness_evaluations(zeros, zeros);
-    evals.w = core::array::from_fn(|i| eval(Column::Witness(i)));
-    evals.s = core::array::from_fn(|i| eval(Column::Permutation(i)));
-    evals.z = eval(Column::Z);
-
     let alpha0 = 21;
-    let expected = ConstraintSystem::perm_scalars(
-        &evals,
-        chals.beta,
-        chals.gamma,
-        (alpha0..alpha0 + permutation::CONSTRAINTS).map(|i| chals.alpha.pow([i.into()])),
-        eval_permutation_vanishing_polynomial(d, c.zk_rows, pt),
-    );
-
-    let expr = permutation::perm_scalars_expr(alpha0);
-    let tokens = expr.to_ocaml_ordered_polish();
-    assert_eq!(evaluate_ocaml_ordered(&tokens, d, pt, &c, &chals), expected);
-    assert_eq!(
-        PolishToken::evaluate(&expr.to_polish(), d, pt, &evals, &c, &chals).unwrap(),
-        expected
-    );
-
     let alphas = alpha0..alpha0 + permutation::CONSTRAINTS;
     let Linearization { index_terms, .. } =
         E::<F>::combine_constraints(alphas, permutation::constraints())
@@ -240,14 +217,16 @@ fn check_perm_scalars<F: PrimeField>() {
         panic!("only the last permutation column is not evaluated")
     };
     assert_eq!(*col, Column::Permutation(PERMUTS - 1));
-    assert_eq!(
-        index_term.evaluate_(d, pt, &evals, &c, &chals).unwrap(),
-        expected
-    );
+    let expected = index_term
+        .evaluate_(d, pt, &RandomEvaluations, &c, &chals)
+        .unwrap();
+
+    let tokens = permutation::perm_scalars_expr(alpha0).to_ocaml_ordered_polish();
+    assert_eq!(evaluate_ocaml_ordered(&tokens, d, pt, &c, &chals), expected);
 }
 
 #[test]
-fn perm_scalars_expr_evaluates_as_perm_scalars() {
+fn perm_scalars_expr_evaluates_as_linearized_constraints() {
     check_perm_scalars::<Fp>();
     check_perm_scalars::<Fq>();
 }

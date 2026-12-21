@@ -39,15 +39,11 @@ use alloc::{vec, vec::Vec};
 //~
 //~ You can read more about why it looks like that in [this post](https://minaprotocol.com/blog/a-more-efficient-approach-to-zero-knowledge-for-plonk).
 //~
-use crate::{
-    circuits::{
-        berkeley_columns::{witness_curr, BerkeleyChallengeTerm, Column, E},
-        constraints::ConstraintSystem,
-        expr::{Cache, ConstantTerm, ExprInner, RowOffset},
-        gate::CurrOrNext,
-        wires::PERMUTS,
-    },
-    proof::{PointEvaluations, ProofEvaluations},
+use crate::circuits::{
+    berkeley_columns::{witness_curr, BerkeleyChallengeTerm, Column, E},
+    expr::{Cache, ConstantTerm, ExprInner, RowOffset},
+    gate::CurrOrNext,
+    wires::PERMUTS,
 };
 use ark_ff::{FftField, One, PrimeField};
 use ark_poly::{
@@ -68,7 +64,7 @@ use {
         prover_index::ProverIndex,
     },
     ark_ff::Zero,
-    ark_poly::{univariate::DenseOrSparsePolynomial, Evaluations, Polynomial},
+    ark_poly::{univariate::DenseOrSparsePolynomial, Evaluations},
     o1_utils::{ExtendedDensePolynomial, ExtendedEvaluations},
     rand::{CryptoRng, RngCore},
 };
@@ -372,36 +368,6 @@ where
         };
         Ok((perm, bnd))
     }
-
-    /// permutation linearization poly contribution computation
-    pub fn perm_lnrz(
-        &self,
-        e: &ProofEvaluations<PointEvaluations<F>>,
-        zeta: F,
-        beta: F,
-        gamma: F,
-        alphas: impl Iterator<Item = F>,
-    ) -> Evaluations<F, D<F>> {
-        //~
-        //~ The linearization:
-        //~
-        //~ $\text{scalar} \cdot \sigma_6(x)$
-        //~
-        let zkpm_zeta = self
-            .cs
-            .precomputations()
-            .permutation_vanishing_polynomial_m
-            .evaluate(&zeta);
-        let scalar = ConstraintSystem::<F>::perm_scalars(e, beta, gamma, alphas, zkpm_zeta);
-        let evals8 = &self.column_evaluations.get().permutation_coefficients8[PERMUTS - 1].evals;
-        const STRIDE: usize = 8;
-        let n = evals8.len() / STRIDE;
-        let evals = (0..n)
-            .into_par_iter()
-            .map(|i| scalar * evals8[STRIDE * i])
-            .collect();
-        Evaluations::from_vec_and_domain(evals, D::new(n).unwrap())
-    }
 }
 
 /// The [`CONSTRAINTS`] permutation constraints, in the order of their powers of alpha.
@@ -435,7 +401,28 @@ pub fn constraints<F: PrimeField>() -> Vec<E<F>> {
     ]
 }
 
-/// [`ConstraintSystem::perm_scalars`] as an expression.
+//~
+//~ The linearization:
+//~
+//~ $\text{scalar} \cdot \sigma_6(x)$
+//~
+//~ where $\text{scalar}$ is computed as:
+//~
+//~ $$
+//~ \begin{align}
+//~ z(\zeta \omega) \beta \alpha^{PERM0} zkpl(\zeta) \cdot \\
+//~ (\gamma + \beta \sigma_0(\zeta) + w_0(\zeta)) \cdot \\
+//~ (\gamma + \beta \sigma_1(\zeta) + w_1(\zeta)) \cdot \\
+//~ (\gamma + \beta \sigma_2(\zeta) + w_2(\zeta)) \cdot \\
+//~ (\gamma + \beta \sigma_3(\zeta) + w_3(\zeta)) \cdot \\
+//~ (\gamma + \beta \sigma_4(\zeta) + w_4(\zeta)) \cdot \\
+//~ (\gamma + \beta \sigma_5(\zeta) + w_5(\zeta)) \cdot \\
+//~ \end{align}
+//~$$
+//~
+
+/// The coefficient of the last permutation column in the linearization of
+/// [`constraints`].
 ///
 /// Pickles' circuits depend on the order of these multiplications. Caching each
 /// partial product makes
@@ -456,48 +443,6 @@ pub fn perm_scalars_expr<F: PrimeField>(alpha0: u32) -> E<F> {
         cache.cache(acc) * (gamma.clone() + beta.clone() * sigma(i) + witness_curr(i))
     });
     -res
-}
-
-impl<F: PrimeField> ConstraintSystem<F> {
-    pub fn perm_scalars(
-        e: &ProofEvaluations<PointEvaluations<F>>,
-        beta: F,
-        gamma: F,
-        mut alphas: impl Iterator<Item = F>,
-        zkp_zeta: F,
-    ) -> F {
-        let alpha0 = alphas
-            .next()
-            .expect("not enough powers of alpha for permutation");
-        let _alpha1 = alphas
-            .next()
-            .expect("not enough powers of alpha for permutation");
-        let _alpha2 = alphas
-            .next()
-            .expect("not enough powers of alpha for permutation");
-
-        //~ where $\text{scalar}$ is computed as:
-        //~
-        //~ $$
-        //~ \begin{align}
-        //~ z(\zeta \omega) \beta \alpha^{PERM0} zkpl(\zeta) \cdot \\
-        //~ (\gamma + \beta \sigma_0(\zeta) + w_0(\zeta)) \cdot \\
-        //~ (\gamma + \beta \sigma_1(\zeta) + w_1(\zeta)) \cdot \\
-        //~ (\gamma + \beta \sigma_2(\zeta) + w_2(\zeta)) \cdot \\
-        //~ (\gamma + \beta \sigma_3(\zeta) + w_3(\zeta)) \cdot \\
-        //~ (\gamma + \beta \sigma_4(\zeta) + w_4(\zeta)) \cdot \\
-        //~ (\gamma + \beta \sigma_5(\zeta) + w_5(\zeta)) \cdot \\
-        //~ \end{align}
-        //~$$
-        //~
-        let init = e.z.zeta_omega * beta * alpha0 * zkp_zeta;
-        let res =
-            e.w.iter()
-                .zip(e.s.iter())
-                .map(|(w, s)| gamma + (beta * s.zeta) + w.zeta)
-                .fold(init, |x, y| x * y);
-        -res
-    }
 }
 
 #[cfg(feature = "prover")]
