@@ -95,6 +95,8 @@ macro_rules! impl_verification_key {
                 pub foreign_field_mul_comm: Option<$NapiPolyComm>,
                 #[napi(js_name = "rot_comm")]
                 pub rot_comm: Option<$NapiPolyComm>,
+                #[napi(js_name = "lookup_gate_comm")]
+                pub lookup_gate_comm: Option<$NapiPolyComm>,
             }
             type NapiPlonkVerificationEvals = [<Napi $field_name:camel PlonkVerificationEvals>];
 
@@ -115,6 +117,7 @@ macro_rules! impl_verification_key {
                         foreign_field_add_comm: index.foreign_field_add_comm.clone().map(Into::into),
                         foreign_field_mul_comm: index.foreign_field_mul_comm.clone().map(Into::into),
                         rot_comm: index.rot_comm.clone().map(Into::into),
+                        lookup_gate_comm: index.lookup_gate_comm.clone().map(Into::into),
                     }
                 }
             }
@@ -376,6 +379,7 @@ macro_rules! impl_verification_key {
                             foreign_field_add_comm: (&evals.foreign_field_add_comm).as_ref().map(Into::into),
                             foreign_field_mul_comm: (&evals.foreign_field_mul_comm).as_ref().map(Into::into),
                             rot_comm: (&evals.rot_comm).as_ref().map(Into::into),
+                            lookup_gate_comm: (&evals.lookup_gate_comm).as_ref().map(Into::into),
 
                             w: {
                                 let res = std::sync::OnceLock::new();
@@ -556,6 +560,7 @@ macro_rules! impl_verification_key {
                         foreign_field_add_comm: None,
                         foreign_field_mul_comm: None,
                         rot_comm: None,
+                        lookup_gate_comm: None,
                     },
                     shifts:
                         NapiShifts {

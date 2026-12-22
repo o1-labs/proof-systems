@@ -65,6 +65,7 @@ impl From<VerifierIndex<FULL_ROUNDS, Pallas, Srs>> for CamlPastaFqPlonkVerifierI
                 foreign_field_add_comm: vi.foreign_field_add_comm.map(Into::into),
                 foreign_field_mul_comm: vi.foreign_field_mul_comm.map(Into::into),
                 rot_comm: vi.rot_comm.map(Into::into),
+                lookup_gate_comm: vi.lookup_gate_comm.map(Into::into),
             },
             shifts: vi.shift.to_vec().iter().map(Into::into).collect(),
             lookup_index: vi.lookup_index.map(Into::into),
@@ -149,6 +150,7 @@ impl From<CamlPastaFqPlonkVerifierIndex> for VerifierIndex<FULL_ROUNDS, Pallas, 
             foreign_field_add_comm: evals.foreign_field_add_comm.map(Into::into),
             foreign_field_mul_comm: evals.foreign_field_mul_comm.map(Into::into),
             rot_comm: evals.rot_comm.map(Into::into),
+            lookup_gate_comm: evals.lookup_gate_comm.map(Into::into),
 
             shift,
             permutation_vanishing_polynomial_m: {
@@ -284,6 +286,7 @@ pub fn caml_pasta_fq_plonk_verifier_index_dummy() -> CamlPastaFqPlonkVerifierInd
             foreign_field_add_comm: None,
             foreign_field_mul_comm: None,
             rot_comm: None,
+            lookup_gate_comm: None,
         },
         shifts: (0..PERMUTS - 1).map(|_| Fq::one().into()).collect(),
         lookup_index: None,

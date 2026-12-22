@@ -90,14 +90,7 @@ impl<
                 match t {
                     Zero => None,
                     Generic => Some(&self.verifier_index.generic_comm),
-                    Lookup => Some(
-                        self.verifier_index
-                            .lookup_index
-                            .as_ref()?
-                            .lookup_selectors
-                            .lookup
-                            .as_ref()?,
-                    ),
+                    Lookup => Some(self.verifier_index.lookup_gate_comm.as_ref()?),
                     CompleteAdd => Some(&self.verifier_index.complete_add_comm),
                     VarBaseMul => Some(&self.verifier_index.mul_comm),
                     EndoMul => Some(&self.verifier_index.emul_comm),
@@ -557,6 +550,12 @@ where
                 )
                 .chain(
                     index
+                        .lookup_gate_comm
+                        .as_ref()
+                        .map(|_| Column::Index(GateType::Lookup)),
+                )
+                .chain(
+                    index
                         .lookup_index
                         .as_ref()
                         .map(|li| {
@@ -671,6 +670,7 @@ where
         foreign_field_mul_selector,
         xor_selector,
         rot_selector,
+        lookup_gate_selector,
         lookup_aggregation,
         lookup_table,
         lookup_sorted,
@@ -756,6 +756,9 @@ where
     }
     if let Some(rot_selector) = rot_selector {
         check_eval_len(rot_selector, "rot selector")?
+    }
+    if let Some(lookup_gate_selector) = lookup_gate_selector {
+        check_eval_len(lookup_gate_selector, "lookup gate selector")?
     }
 
     // Lookup selectors
@@ -1047,6 +1050,12 @@ where
             .rot_comm
             .as_ref()
             .map(|_| Column::Index(GateType::Rot64)),
+    )
+    .chain(
+        verifier_index
+            .lookup_gate_comm
+            .as_ref()
+            .map(|_| Column::Index(GateType::Lookup)),
     )
     //~~ * lookup commitments
     //~

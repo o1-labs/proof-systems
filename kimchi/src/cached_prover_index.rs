@@ -35,7 +35,11 @@ pub const FILE_MAGIC: [u8; 8] = *b"MINAPK01";
 /// `CircuitGate::coeffs` (they are folded into `coefficients8`), but the
 /// debug-build `ProverIndex::verify` gate check does, so they must be
 /// preserved for a cached index to prove under `debug_assertions`.
-pub const FORMAT_VERSION: u32 = 3;
+///
+/// Version 4 added the `LookupGateSelector8` section, and set the
+/// `RangeCheck1Selector8` and `ForeignFieldMulSelector8` selectors on their
+/// gates' second rows.
+pub const FORMAT_VERSION: u32 = 4;
 
 /// Maximum length (in bytes) of the caller-supplied identifier stored in the
 /// file header. Sized to comfortably accommodate sha512 hex (128 bytes) plus
@@ -115,6 +119,8 @@ pub enum SectionTag {
     XorSelector8 = 0x44,
     /// Optional Rot64 selector over domain d8.
     RotSelector8 = 0x45,
+    /// Optional Lookup selector over domain d8.
+    LookupGateSelector8 = 0x46,
     /// Concatenated `lookup_table8` payload: `count × d8_size × 32` bytes
     /// of field elements. The count of inner arrays is stored in the
     /// section-table entry's `elem_domain_size`, keeping the payload
@@ -251,6 +257,7 @@ impl OptionalSelectorBits {
     pub const FOREIGN_FIELD_MUL: u32 = 1 << 3;
     pub const XOR: u32 = 1 << 4;
     pub const ROT: u32 = 1 << 5;
+    pub const LOOKUP_GATE: u32 = 1 << 6;
 }
 
 /// Bits indicating which optional `LookupConstraintSystem` sections are
@@ -1401,6 +1408,9 @@ where
         if column_evaluations.rot_selector8.is_some() {
             bits |= OptionalSelectorBits::ROT;
         }
+        if column_evaluations.lookup_gate_selector8.is_some() {
+            bits |= OptionalSelectorBits::LOOKUP_GATE;
+        }
         bits
     };
 
@@ -1557,6 +1567,11 @@ where
         &mut ctx,
         SectionTag::RotSelector8 as u32,
         &column_evaluations.rot_selector8,
+    );
+    push_optional(
+        &mut ctx,
+        SectionTag::LookupGateSelector8 as u32,
+        &column_evaluations.lookup_gate_selector8,
     );
 
     // Lookup sections, only emitted when a LookupConstraintSystem was
@@ -1955,6 +1970,11 @@ where
         OptionalSelectorBits::ROT,
         opt,
     )?;
+    let lookup_gate_desc = optional_field_section(
+        SectionTag::LookupGateSelector8 as u32,
+        OptionalSelectorBits::LOOKUP_GATE,
+        opt,
+    )?;
 
     let feature_flags = unpack_feature_flags(header.feature_flags)?;
     let shift: [G::ScalarField; PERMUTS] = {
@@ -2137,6 +2157,7 @@ where
         foreign_field_mul_selector8: make_opt_eval(ffmul_desc, d8),
         xor_selector8: make_opt_eval(xor_desc, d8),
         rot_selector8: make_opt_eval(rot_desc, d8),
+        lookup_gate_selector8: make_opt_eval(lookup_gate_desc, d8),
     };
 
     let precomputations = Arc::new(LazyCache::new({

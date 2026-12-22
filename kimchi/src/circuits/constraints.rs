@@ -192,6 +192,10 @@ pub struct ColumnEvaluations<F: PrimeField> {
     /// Rot gate selector over domain d8
     #[serde_as(as = "Option<o1_utils::serialization::SerdeAs>")]
     pub rot_selector8: Option<E<F, D<F>>>,
+
+    /// Lookup gate selector over domain d8
+    #[serde_as(as = "Option<o1_utils::serialization::SerdeAs>")]
+    pub lookup_gate_selector8: Option<E<F, D<F>>>,
 }
 
 #[serde_as]
@@ -719,6 +723,20 @@ impl<F: PrimeField> ConstraintSystem<F> {
             }
         };
 
+        let lookup_gate_selector8 = {
+            if !self.feature_flags.lookup_features.patterns.lookup {
+                None
+            } else {
+                Some(selector_polynomial(
+                    GateType::Lookup,
+                    &self.gates,
+                    &self.domain,
+                    &self.domain.d8,
+                    self.disable_gates_checks,
+                ))
+            }
+        };
+
         // TODO: This doesn't need to be degree 8 but that would require some changes in expr
         let coefficients8 = array::from_fn(|i| {
             evaluated_column_coefficients.coefficients[i]
@@ -740,6 +758,7 @@ impl<F: PrimeField> ConstraintSystem<F> {
             foreign_field_mul_selector8,
             xor_selector8,
             rot_selector8,
+            lookup_gate_selector8,
         }
     }
 }

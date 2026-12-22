@@ -131,6 +131,10 @@ pub struct VerifierIndex<const FULL_ROUNDS: usize, G: KimchiCurve<FULL_ROUNDS>, 
     #[serde(bound = "Option<PolyComm<G>>: Serialize + DeserializeOwned")]
     pub rot_comm: Option<PolyComm<G>>,
 
+    /// Lookup gate commitments
+    #[serde(bound = "Option<PolyComm<G>>: Serialize + DeserializeOwned")]
+    pub lookup_gate_comm: Option<PolyComm<G>>,
+
     /// wire coordinate shifts
     #[serde_as(as = "[o1_utils::serialization::SerdeAs; PERMUTS]")]
     pub shift: [G::ScalarField; PERMUTS],
@@ -295,6 +299,10 @@ where
                 .rot_selector8
                 .as_ref()
                 .map(|eval8| self.srs.commit_evaluations_non_hiding(domain, eval8)),
+            lookup_gate_comm: column_evaluations
+                .lookup_gate_selector8
+                .as_ref()
+                .map(|eval8| self.srs.commit_evaluations_non_hiding(domain, eval8)),
 
             shift: self.cs.shift,
             permutation_vanishing_polynomial_m: {
@@ -434,6 +442,7 @@ impl<const FULL_ROUNDS: usize, G: KimchiCurve<FULL_ROUNDS>, Srs>
             foreign_field_mul_comm,
             xor_comm,
             rot_comm,
+            lookup_gate_comm,
 
             // Lookup index; optional
             lookup_index,
@@ -486,6 +495,10 @@ impl<const FULL_ROUNDS: usize, G: KimchiCurve<FULL_ROUNDS>, Srs>
 
         if let Some(rot_comm) = rot_comm {
             absorb_commitment(&mut fq_sponge, rot_comm);
+        }
+
+        if let Some(lookup_gate_comm) = lookup_gate_comm {
+            absorb_commitment(&mut fq_sponge, lookup_gate_comm);
         }
 
         // Lookup index; optional

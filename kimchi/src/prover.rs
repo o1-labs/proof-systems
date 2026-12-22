@@ -746,10 +746,7 @@ where
                 index_evals.insert(GateType::Rot64, selector);
             }
 
-            if let Some(selector) = lookup_constraint_system
-                .as_ref()
-                .and_then(|lcs| lcs.lookup_selectors.lookup.as_ref())
-            {
+            if let Some(selector) = &column_evaluations.lookup_gate_selector8 {
                 index_evals.insert(GateType::Lookup, selector);
             }
 
@@ -1097,6 +1094,10 @@ where
                 .rot_selector8
                 .as_ref()
                 .map(chunked_evals_for_selector),
+            lookup_gate_selector: column_evaluations
+                .lookup_gate_selector8
+                .as_ref()
+                .map(chunked_evals_for_selector),
 
             runtime_lookup_table_selector: lookup_constraint_system.as_ref().and_then(|lcs| {
                 lcs.runtime_selector
@@ -1369,6 +1370,12 @@ where
         }
         if let Some(rot_selector8) = &column_evaluations.rot_selector8 {
             polynomials.push((evaluations_form(rot_selector8), non_hiding(num_chunks)));
+        }
+        if let Some(lookup_gate_selector8) = &column_evaluations.lookup_gate_selector8 {
+            polynomials.push((
+                evaluations_form(lookup_gate_selector8),
+                non_hiding(num_chunks),
+            ));
         }
 
         //~~ * optionally, the runtime table

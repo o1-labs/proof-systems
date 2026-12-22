@@ -89,6 +89,8 @@ pub struct ProofEvaluations<Evals> {
     pub xor_selector: Option<Evals>,
     /// evaluation of the Rot selector polynomial
     pub rot_selector: Option<Evals>,
+    /// evaluation of the Lookup selector polynomial
+    pub lookup_gate_selector: Option<Evals>,
 
     // lookup-related evaluations
     /// evaluation of lookup aggregation polynomial
@@ -281,6 +283,7 @@ impl<Eval> ProofEvaluations<Eval> {
             foreign_field_mul_selector,
             xor_selector,
             rot_selector,
+            lookup_gate_selector,
             lookup_aggregation,
             lookup_table,
             lookup_sorted,
@@ -309,6 +312,7 @@ impl<Eval> ProofEvaluations<Eval> {
             foreign_field_mul_selector: foreign_field_mul_selector.map(f),
             xor_selector: xor_selector.map(f),
             rot_selector: rot_selector.map(f),
+            lookup_gate_selector: lookup_gate_selector.map(f),
             lookup_aggregation: lookup_aggregation.map(f),
             lookup_table: lookup_table.map(f),
             lookup_sorted: lookup_sorted.map(|x| x.map(f)),
@@ -340,6 +344,7 @@ impl<Eval> ProofEvaluations<Eval> {
             foreign_field_mul_selector,
             xor_selector,
             rot_selector,
+            lookup_gate_selector,
             lookup_aggregation,
             lookup_table,
             lookup_sorted,
@@ -400,6 +405,7 @@ impl<Eval> ProofEvaluations<Eval> {
             foreign_field_mul_selector: foreign_field_mul_selector.as_ref().map(f),
             xor_selector: xor_selector.as_ref().map(f),
             rot_selector: rot_selector.as_ref().map(f),
+            lookup_gate_selector: lookup_gate_selector.as_ref().map(f),
             lookup_aggregation: lookup_aggregation.as_ref().map(f),
             lookup_table: lookup_table.as_ref().map(f),
             lookup_sorted: array::from_fn(|i| lookup_sorted[i].as_ref().map(f)),
@@ -521,6 +527,7 @@ impl<F: Zero + Copy> ProofEvaluations<PointEvaluations<F>> {
             foreign_field_mul_selector: None,
             xor_selector: None,
             rot_selector: None,
+            lookup_gate_selector: None,
             lookup_aggregation: None,
             lookup_table: None,
             lookup_sorted: array::from_fn(|_| None),
@@ -575,7 +582,7 @@ impl<F> ProofEvaluations<F> {
             Column::Index(GateType::ForeignFieldMul) => self.foreign_field_mul_selector.as_ref(),
             Column::Index(GateType::Xor16) => self.xor_selector.as_ref(),
             Column::Index(GateType::Rot64) => self.rot_selector.as_ref(),
-            Column::Index(GateType::Lookup) => self.lookup_gate_lookup_selector.as_ref(),
+            Column::Index(GateType::Lookup) => self.lookup_gate_selector.as_ref(),
             Column::Index(_) => None,
             Column::Coefficient(i) => Some(&self.coefficients[i]),
             Column::Permutation(i) => Some(&self.s[i]),
@@ -697,6 +704,7 @@ pub mod caml {
         pub foreign_field_mul_selector: Option<PointEvaluations<Vec<CamlF>>>,
         pub xor_selector: Option<PointEvaluations<Vec<CamlF>>>,
         pub rot_selector: Option<PointEvaluations<Vec<CamlF>>>,
+        pub lookup_gate_selector: Option<PointEvaluations<Vec<CamlF>>>,
         pub lookup_aggregation: Option<PointEvaluations<Vec<CamlF>>>,
         pub lookup_table: Option<PointEvaluations<Vec<CamlF>>>,
         pub lookup_sorted: Vec<Option<PointEvaluations<Vec<CamlF>>>>,
@@ -886,6 +894,9 @@ pub mod caml {
                 rot_selector: pe
                     .rot_selector
                     .map(|x| x.map(&|x| x.into_iter().map(Into::into).collect())),
+                lookup_gate_selector: pe
+                    .lookup_gate_selector
+                    .map(|x| x.map(&|x| x.into_iter().map(Into::into).collect())),
                 lookup_aggregation: pe
                     .lookup_aggregation
                     .map(|x| x.map(&|x| x.into_iter().map(Into::into).collect())),
@@ -1055,6 +1066,9 @@ pub mod caml {
                     .map(|x| x.map(&|x| x.into_iter().map(Into::into).collect())),
                 rot_selector: cpe
                     .rot_selector
+                    .map(|x| x.map(&|x| x.into_iter().map(Into::into).collect())),
+                lookup_gate_selector: cpe
+                    .lookup_gate_selector
                     .map(|x| x.map(&|x| x.into_iter().map(Into::into).collect())),
                 lookup_aggregation: cpe
                     .lookup_aggregation

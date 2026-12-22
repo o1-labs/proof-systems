@@ -87,7 +87,9 @@ macro_rules! impl_verification_key {
                 #[wasm_bindgen(skip)]
                 pub foreign_field_mul_comm: Option<$WasmPolyComm>,
                 #[wasm_bindgen(skip)]
-                pub rot_comm: Option<$WasmPolyComm>
+                pub rot_comm: Option<$WasmPolyComm>,
+                #[wasm_bindgen(skip)]
+                pub lookup_gate_comm: Option<$WasmPolyComm>,
             }
 
             type WasmPlonkVerificationEvals = [<Wasm $field_name:camel PlonkVerificationEvals>];
@@ -112,6 +114,7 @@ macro_rules! impl_verification_key {
                     foreign_field_add_comm: Option<$WasmPolyComm>,
                     foreign_field_mul_comm: Option<$WasmPolyComm>,
                     rot_comm: Option<$WasmPolyComm>,
+                    lookup_gate_comm: Option<$WasmPolyComm>,
                     ) -> Self {
                     WasmPlonkVerificationEvals {
                         sigma_comm: sigma_comm.clone(),
@@ -128,6 +131,7 @@ macro_rules! impl_verification_key {
                         foreign_field_mul_comm: foreign_field_mul_comm.clone(),
                         foreign_field_add_comm: foreign_field_add_comm.clone(),
                         rot_comm: rot_comm.clone(),
+                        lookup_gate_comm: lookup_gate_comm.clone(),
                     }
                 }
 
@@ -229,6 +233,16 @@ macro_rules! impl_verification_key {
                 #[wasm_bindgen(setter)]
                 pub fn set_rot_comm(&mut self, x: Option<$WasmPolyComm>) {
                     self.rot_comm = x;
+                }
+
+                #[wasm_bindgen(getter)]
+                pub fn lookup_gate_comm(&self) -> Option<$WasmPolyComm> {
+                    self.lookup_gate_comm.clone()
+                }
+
+                #[wasm_bindgen(setter)]
+                pub fn set_lookup_gate_comm(&mut self, x: Option<$WasmPolyComm>) {
+                    self.lookup_gate_comm = x;
                 }
 
                 #[wasm_bindgen(getter)]
@@ -671,7 +685,8 @@ macro_rules! impl_verification_key {
                         range_check1_comm: vi.range_check1_comm.map(|v| v.into()),
                         foreign_field_add_comm: vi.foreign_field_add_comm.map(|v| v.into()),
                         foreign_field_mul_comm: vi.foreign_field_mul_comm.map(|v| v.into()),
-                        rot_comm: vi.rot_comm.map(|v| v.into())
+                        rot_comm: vi.rot_comm.map(|v| v.into()),
+                        lookup_gate_comm: vi.lookup_gate_comm.map(|v| v.into()),
                     },
                     shifts:
                         WasmShifts {
@@ -766,6 +781,7 @@ macro_rules! impl_verification_key {
                         foreign_field_add_comm: (&evals.foreign_field_add_comm).as_ref().map(Into::into),
                         foreign_field_mul_comm: (&evals.foreign_field_mul_comm).as_ref().map(Into::into),
                         rot_comm: (&evals.rot_comm).as_ref().map(Into::into),
+                        lookup_gate_comm: (&evals.lookup_gate_comm).as_ref().map(Into::into),
 
                         w: {
                             let res = std::sync::OnceLock::new();
@@ -931,6 +947,7 @@ macro_rules! impl_verification_key {
                         foreign_field_add_comm: None,
                         foreign_field_mul_comm: None,
                         rot_comm: None,
+                        lookup_gate_comm: None,
                     },
                     shifts:
                         WasmShifts {

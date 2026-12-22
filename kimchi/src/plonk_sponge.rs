@@ -74,6 +74,7 @@ impl<const FULL_ROUNDS: usize, Fr: PrimeField> FrSponge<Fr>
             foreign_field_mul_selector,
             xor_selector,
             rot_selector,
+            lookup_gate_selector,
             lookup_aggregation,
             lookup_table,
             lookup_sorted,
@@ -117,6 +118,9 @@ impl<const FULL_ROUNDS: usize, Fr: PrimeField> FrSponge<Fr>
         }
         if let Some(rot_selector) = rot_selector.as_ref() {
             points.push(rot_selector)
+        }
+        if let Some(lookup_gate_selector) = lookup_gate_selector.as_ref() {
+            points.push(lookup_gate_selector)
         }
         if let Some(lookup_aggregation) = lookup_aggregation.as_ref() {
             points.push(lookup_aggregation)

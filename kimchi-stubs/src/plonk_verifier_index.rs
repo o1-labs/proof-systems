@@ -30,6 +30,7 @@ pub struct CamlPlonkVerificationEvals<PolyComm> {
     pub foreign_field_add_comm: Option<PolyComm>,
     pub foreign_field_mul_comm: Option<PolyComm>,
     pub rot_comm: Option<PolyComm>,
+    pub lookup_gate_comm: Option<PolyComm>,
 }
 
 #[derive(ocaml::IntoValue, ocaml::FromValue, ocaml_gen::Enum)]
