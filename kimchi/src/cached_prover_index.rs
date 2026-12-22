@@ -36,9 +36,9 @@ pub const FILE_MAGIC: [u8; 8] = *b"MINAPK01";
 /// debug-build `ProverIndex::verify` gate check does, so they must be
 /// preserved for a cached index to prove under `debug_assertions`.
 ///
-/// Version 4 added the `LookupGateSelector8` section, and set the
-/// `RangeCheck1Selector8` and `ForeignFieldMulSelector8` selectors on their
-/// gates' second rows.
+/// Version 4 added the `LookupGateSelector8` section, removed the lookup
+/// selector sections, and set the `RangeCheck1Selector8` and
+/// `ForeignFieldMulSelector8` selectors on their gates' second rows.
 pub const FORMAT_VERSION: u32 = 4;
 
 /// Maximum length (in bytes) of the caller-supplied identifier stored in the
