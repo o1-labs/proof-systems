@@ -372,8 +372,11 @@ impl<F: Zero> LookupConfiguration<F> {
     }
 }
 
+/// Whether a circuit's feature flags enable a gate.
+type GateEnabled = fn(&FeatureFlags) -> bool;
+
 /// The gates that trigger lookups, with the feature flag that enables each of them.
-const LOOKUP_GATES: [(GateType, FeatureFlag, fn(&FeatureFlags) -> bool); 6] = [
+const LOOKUP_GATES: [(GateType, FeatureFlag, GateEnabled); 6] = [
     (
         GateType::Lookup,
         FeatureFlag::LookupPattern(LookupPattern::Lookup),
