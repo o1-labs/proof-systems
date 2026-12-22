@@ -119,7 +119,7 @@ pub enum SectionTag {
     XorSelector8 = 0x44,
     /// Optional Rot64 selector over domain d8.
     RotSelector8 = 0x45,
-    /// Optional Lookup selector over domain d8.
+    /// Optional Lookup gate selector over domain d8.
     LookupGateSelector8 = 0x46,
     /// Concatenated `lookup_table8` payload: `count × d8_size × 32` bytes
     /// of field elements. The count of inner arrays is stored in the

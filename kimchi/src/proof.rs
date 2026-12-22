@@ -88,7 +88,7 @@ pub struct ProofEvaluations<Evals> {
     pub xor_selector: Option<Evals>,
     /// evaluation of the Rot selector polynomial
     pub rot_selector: Option<Evals>,
-    /// evaluation of the Lookup selector polynomial
+    /// evaluation of the Lookup gate selector polynomial
     pub lookup_gate_selector: Option<Evals>,
 
     // lookup-related evaluations
