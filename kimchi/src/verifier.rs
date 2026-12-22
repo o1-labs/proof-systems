@@ -90,7 +90,14 @@ impl<
                 match t {
                     Zero => None,
                     Generic => Some(&self.verifier_index.generic_comm),
-                    Lookup => None,
+                    Lookup => Some(
+                        self.verifier_index
+                            .lookup_index
+                            .as_ref()?
+                            .lookup_selectors
+                            .lookup
+                            .as_ref()?,
+                    ),
                     CompleteAdd => Some(&self.verifier_index.complete_add_comm),
                     VarBaseMul => Some(&self.verifier_index.mul_comm),
                     EndoMul => Some(&self.verifier_index.emul_comm),

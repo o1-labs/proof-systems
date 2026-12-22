@@ -330,6 +330,7 @@ pub fn linearization_columns<F: FftField>(feature_flags: Option<&FeatureFlags>) 
     h.insert(Index(GateType::ForeignFieldMul));
     h.insert(Index(GateType::Xor16));
     h.insert(Index(GateType::Rot64));
+    h.insert(Index(GateType::Lookup));
 
     // lookup selectors
     h.insert(LookupRuntimeSelector);

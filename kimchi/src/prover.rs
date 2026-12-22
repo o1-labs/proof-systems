@@ -746,6 +746,13 @@ where
                 index_evals.insert(GateType::Rot64, selector);
             }
 
+            if let Some(selector) = lookup_constraint_system
+                .as_ref()
+                .and_then(|lcs| lcs.lookup_selectors.lookup.as_ref())
+            {
+                index_evals.insert(GateType::Lookup, selector);
+            }
+
             let mds = &G::sponge_params().mds;
             Environment {
                 constants: Constants {
