@@ -234,10 +234,6 @@ pub fn caml_pasta_fq_plonk_proof_dummy() -> CamlProofWithPublic<CamlGPallas, Cam
         lookup_sorted: array::from_fn(|_| None),
         runtime_lookup_table: None,
         runtime_lookup_table_selector: None,
-        xor_lookup_selector: None,
-        lookup_gate_lookup_selector: None,
-        range_check_lookup_selector: None,
-        foreign_field_mul_lookup_selector: None,
     };
 
     let public = vec![Fq::one(), Fq::one()];

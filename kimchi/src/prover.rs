@@ -696,7 +696,6 @@ where
             Some(LookupEnvironment {
                 aggreg: lookup_context.aggreg8.as_ref().unwrap(),
                 sorted: lookup_context.sorted8.as_ref().unwrap(),
-                selectors: &lcs.lookup_selectors,
                 table: joint_lookup_table_d8,
                 runtime_selector: lcs.runtime_selector.as_ref(),
                 runtime_table: lookup_context.runtime_table_d8.as_ref(),
@@ -1104,30 +1103,6 @@ where
                     .as_ref()
                     .map(chunked_evals_for_selector)
             }),
-            xor_lookup_selector: lookup_constraint_system.as_ref().and_then(|lcs| {
-                lcs.lookup_selectors
-                    .xor
-                    .as_ref()
-                    .map(chunked_evals_for_selector)
-            }),
-            lookup_gate_lookup_selector: lookup_constraint_system.as_ref().and_then(|lcs| {
-                lcs.lookup_selectors
-                    .lookup
-                    .as_ref()
-                    .map(chunked_evals_for_selector)
-            }),
-            range_check_lookup_selector: lookup_constraint_system.as_ref().and_then(|lcs| {
-                lcs.lookup_selectors
-                    .range_check
-                    .as_ref()
-                    .map(chunked_evals_for_selector)
-            }),
-            foreign_field_mul_lookup_selector: lookup_constraint_system.as_ref().and_then(|lcs| {
-                lcs.lookup_selectors
-                    .ffmul
-                    .as_ref()
-                    .map(chunked_evals_for_selector)
-            }),
         };
 
         let zeta_to_srs_len = zeta.pow([index.max_poly_size as u64]);
@@ -1449,35 +1424,11 @@ where
                 ));
             }
 
-            //~~ * the lookup selectors
+            //~~ * the runtime lookup table selector
 
             if let Some(runtime_lookup_table_selector) = &lcs.runtime_selector {
                 polynomials.push((
                     evaluations_form(runtime_lookup_table_selector),
-                    non_hiding(num_chunks),
-                ))
-            }
-            if let Some(xor_lookup_selector) = &lcs.lookup_selectors.xor {
-                polynomials.push((
-                    evaluations_form(xor_lookup_selector),
-                    non_hiding(num_chunks),
-                ))
-            }
-            if let Some(lookup_gate_selector) = &lcs.lookup_selectors.lookup {
-                polynomials.push((
-                    evaluations_form(lookup_gate_selector),
-                    non_hiding(num_chunks),
-                ))
-            }
-            if let Some(range_check_lookup_selector) = &lcs.lookup_selectors.range_check {
-                polynomials.push((
-                    evaluations_form(range_check_lookup_selector),
-                    non_hiding(num_chunks),
-                ))
-            }
-            if let Some(foreign_field_mul_lookup_selector) = &lcs.lookup_selectors.ffmul {
-                polynomials.push((
-                    evaluations_form(foreign_field_mul_lookup_selector),
                     non_hiding(num_chunks),
                 ))
             }

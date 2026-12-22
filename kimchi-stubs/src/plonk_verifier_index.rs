@@ -1,9 +1,6 @@
 use ark_ec::AffineRepr;
 use kimchi::{
-    circuits::lookup::{
-        index::LookupSelectors,
-        lookups::{LookupFeatures, LookupInfo},
-    },
+    circuits::lookup::lookups::{LookupFeatures, LookupInfo},
     verifier_index::LookupVerifierIndex,
 };
 use poly_commitment::{commitment::CommitmentCurve, PolyComm};
@@ -37,56 +34,6 @@ pub struct CamlPlonkVerificationEvals<PolyComm> {
 pub enum CamlLookupsUsed {
     Single,
     Joint,
-}
-
-#[derive(ocaml::IntoValue, ocaml::FromValue, ocaml_gen::Struct)]
-pub struct CamlLookupSelectors<T> {
-    pub lookup: Option<T>,
-    pub xor: Option<T>,
-    pub range_check: Option<T>,
-    pub ffmul: Option<T>,
-}
-
-impl<G, CamlPolyComm> From<LookupSelectors<PolyComm<G>>> for CamlLookupSelectors<CamlPolyComm>
-where
-    G: AffineRepr + CommitmentCurve,
-    CamlPolyComm: From<PolyComm<G>>,
-{
-    fn from(val: LookupSelectors<PolyComm<G>>) -> Self {
-        let LookupSelectors {
-            xor,
-            lookup,
-            range_check,
-            ffmul,
-        } = val;
-        CamlLookupSelectors {
-            lookup: lookup.map(From::from),
-            xor: xor.map(From::from),
-            range_check: range_check.map(From::from),
-            ffmul: ffmul.map(From::from),
-        }
-    }
-}
-
-impl<G, CamlPolyComm> From<CamlLookupSelectors<CamlPolyComm>> for LookupSelectors<PolyComm<G>>
-where
-    G: AffineRepr + CommitmentCurve,
-    PolyComm<G>: From<CamlPolyComm>,
-{
-    fn from(val: CamlLookupSelectors<CamlPolyComm>) -> Self {
-        let CamlLookupSelectors {
-            xor,
-            lookup,
-            range_check,
-            ffmul,
-        } = val;
-        LookupSelectors {
-            lookup: lookup.map(From::from),
-            xor: xor.map(From::from),
-            range_check: range_check.map(From::from),
-            ffmul: ffmul.map(From::from),
-        }
-    }
 }
 
 #[derive(ocaml::IntoValue, ocaml::FromValue, ocaml_gen::Struct)]
@@ -132,7 +79,6 @@ impl From<CamlLookupInfo> for LookupInfo {
 pub struct CamlLookupVerifierIndex<PolyComm> {
     pub joint_lookup_used: bool,
     pub lookup_table: Vec<PolyComm>,
-    pub lookup_selectors: CamlLookupSelectors<PolyComm>,
     pub table_ids: Option<PolyComm>,
     pub lookup_info: CamlLookupInfo,
     pub runtime_tables_selector: Option<PolyComm>,
@@ -147,7 +93,6 @@ where
         let LookupVerifierIndex {
             joint_lookup_used,
             lookup_table,
-            lookup_selectors,
             table_ids,
             lookup_info,
             runtime_tables_selector,
@@ -155,8 +100,6 @@ where
         CamlLookupVerifierIndex {
             joint_lookup_used,
             lookup_table: lookup_table.into_iter().map(From::from).collect(),
-
-            lookup_selectors: lookup_selectors.into(),
             table_ids: table_ids.map(From::from),
             lookup_info: lookup_info.into(),
             runtime_tables_selector: runtime_tables_selector.map(From::from),
@@ -173,7 +116,6 @@ where
         let CamlLookupVerifierIndex {
             joint_lookup_used,
             lookup_table,
-            lookup_selectors,
             table_ids,
             lookup_info,
             runtime_tables_selector,
@@ -181,7 +123,6 @@ where
         LookupVerifierIndex {
             joint_lookup_used,
             lookup_table: lookup_table.into_iter().map(From::from).collect(),
-            lookup_selectors: lookup_selectors.into(),
             table_ids: table_ids.map(From::from),
             lookup_info: lookup_info.into(),
             runtime_tables_selector: runtime_tables_selector.map(From::from),

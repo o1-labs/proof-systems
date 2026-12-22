@@ -10,7 +10,7 @@ use crate::{
         constraints::ConstraintSystem,
         expr::{Constants, PolishToken},
         gate::GateType,
-        lookup::{lookups::LookupPattern, tables::combine_table},
+        lookup::tables::combine_table,
         polynomials::permutation,
         scalars::RandomOracles,
         wires::{COLUMNS, PERMUTS},
@@ -73,9 +73,6 @@ impl<
             Z => Some(&self.proof.commitments.z_comm),
             LookupSorted(i) => Some(&self.proof.commitments.lookup.as_ref()?.sorted[i]),
             LookupAggreg => Some(&self.proof.commitments.lookup.as_ref()?.aggreg),
-            LookupKindIndex(i) => {
-                Some(self.verifier_index.lookup_index.as_ref()?.lookup_selectors[i].as_ref()?)
-            }
             LookupTable => None,
             LookupRuntimeSelector => Some(
                 self.verifier_index
@@ -489,127 +486,106 @@ where
             ft_eval0
         };
 
-        let combined_inner_product =
-            {
-                let ft_eval0 = vec![ft_eval0];
-                let ft_eval1 = vec![self.ft_eval1];
+        let combined_inner_product = {
+            let ft_eval0 = vec![ft_eval0];
+            let ft_eval1 = vec![self.ft_eval1];
 
-                #[allow(clippy::type_complexity)]
-                let mut es: Vec<Vec<Vec<G::ScalarField>>> =
-                    polys.iter().map(|(_, e)| e.clone()).collect();
-                es.push(public_evals.to_vec());
-                es.push(vec![ft_eval0, ft_eval1]);
-                for col in [
-                    Column::Z,
-                    Column::Index(GateType::Generic),
-                    Column::Index(GateType::Poseidon),
-                    Column::Index(GateType::CompleteAdd),
-                    Column::Index(GateType::VarBaseMul),
-                    Column::Index(GateType::EndoMul),
-                    Column::Index(GateType::EndoMulScalar),
-                ]
-                .into_iter()
-                .chain((0..COLUMNS).map(Column::Witness))
-                .chain((0..COLUMNS).map(Column::Coefficient))
-                .chain((0..PERMUTS - 1).map(Column::Permutation))
-                .chain(
-                    index
-                        .range_check0_comm
-                        .as_ref()
-                        .map(|_| Column::Index(GateType::RangeCheck0)),
-                )
-                .chain(
-                    index
-                        .range_check1_comm
-                        .as_ref()
-                        .map(|_| Column::Index(GateType::RangeCheck1)),
-                )
-                .chain(
-                    index
-                        .foreign_field_add_comm
-                        .as_ref()
-                        .map(|_| Column::Index(GateType::ForeignFieldAdd)),
-                )
-                .chain(
-                    index
-                        .foreign_field_mul_comm
-                        .as_ref()
-                        .map(|_| Column::Index(GateType::ForeignFieldMul)),
-                )
-                .chain(
-                    index
-                        .xor_comm
-                        .as_ref()
-                        .map(|_| Column::Index(GateType::Xor16)),
-                )
-                .chain(
-                    index
-                        .rot_comm
-                        .as_ref()
-                        .map(|_| Column::Index(GateType::Rot64)),
-                )
-                .chain(
-                    index
-                        .lookup_gate_comm
-                        .as_ref()
-                        .map(|_| Column::Index(GateType::Lookup)),
-                )
-                .chain(
-                    index
-                        .lookup_index
-                        .as_ref()
-                        .map(|li| {
-                            (0..li.lookup_info.max_per_row + 1)
-                                .map(Column::LookupSorted)
-                                .chain([Column::LookupAggreg, Column::LookupTable])
-                                .chain(
-                                    li.runtime_tables_selector
-                                        .as_ref()
-                                        .map(|_| [Column::LookupRuntimeTable].into_iter())
-                                        .into_iter()
-                                        .flatten(),
-                                )
-                                .chain(
-                                    self.evals
-                                        .runtime_lookup_table_selector
-                                        .as_ref()
-                                        .map(|_| Column::LookupRuntimeSelector),
-                                )
-                                .chain(
-                                    self.evals
-                                        .xor_lookup_selector
-                                        .as_ref()
-                                        .map(|_| Column::LookupKindIndex(LookupPattern::Xor)),
-                                )
-                                .chain(
-                                    self.evals
-                                        .lookup_gate_lookup_selector
-                                        .as_ref()
-                                        .map(|_| Column::LookupKindIndex(LookupPattern::Lookup)),
-                                )
-                                .chain(
-                                    self.evals.range_check_lookup_selector.as_ref().map(|_| {
-                                        Column::LookupKindIndex(LookupPattern::RangeCheck)
-                                    }),
-                                )
-                                .chain(self.evals.foreign_field_mul_lookup_selector.as_ref().map(
-                                    |_| Column::LookupKindIndex(LookupPattern::ForeignFieldMul),
-                                ))
-                        })
-                        .into_iter()
-                        .flatten(),
-                ) {
-                    es.push({
-                        let evals = self
-                            .evals
-                            .get_column(col)
-                            .ok_or(VerifyError::MissingEvaluation(col))?;
-                        vec![evals.zeta.clone(), evals.zeta_omega.clone()]
+            #[allow(clippy::type_complexity)]
+            let mut es: Vec<Vec<Vec<G::ScalarField>>> =
+                polys.iter().map(|(_, e)| e.clone()).collect();
+            es.push(public_evals.to_vec());
+            es.push(vec![ft_eval0, ft_eval1]);
+            for col in [
+                Column::Z,
+                Column::Index(GateType::Generic),
+                Column::Index(GateType::Poseidon),
+                Column::Index(GateType::CompleteAdd),
+                Column::Index(GateType::VarBaseMul),
+                Column::Index(GateType::EndoMul),
+                Column::Index(GateType::EndoMulScalar),
+            ]
+            .into_iter()
+            .chain((0..COLUMNS).map(Column::Witness))
+            .chain((0..COLUMNS).map(Column::Coefficient))
+            .chain((0..PERMUTS - 1).map(Column::Permutation))
+            .chain(
+                index
+                    .range_check0_comm
+                    .as_ref()
+                    .map(|_| Column::Index(GateType::RangeCheck0)),
+            )
+            .chain(
+                index
+                    .range_check1_comm
+                    .as_ref()
+                    .map(|_| Column::Index(GateType::RangeCheck1)),
+            )
+            .chain(
+                index
+                    .foreign_field_add_comm
+                    .as_ref()
+                    .map(|_| Column::Index(GateType::ForeignFieldAdd)),
+            )
+            .chain(
+                index
+                    .foreign_field_mul_comm
+                    .as_ref()
+                    .map(|_| Column::Index(GateType::ForeignFieldMul)),
+            )
+            .chain(
+                index
+                    .xor_comm
+                    .as_ref()
+                    .map(|_| Column::Index(GateType::Xor16)),
+            )
+            .chain(
+                index
+                    .rot_comm
+                    .as_ref()
+                    .map(|_| Column::Index(GateType::Rot64)),
+            )
+            .chain(
+                index
+                    .lookup_gate_comm
+                    .as_ref()
+                    .map(|_| Column::Index(GateType::Lookup)),
+            )
+            .chain(
+                index
+                    .lookup_index
+                    .as_ref()
+                    .map(|li| {
+                        (0..li.lookup_info.max_per_row + 1)
+                            .map(Column::LookupSorted)
+                            .chain([Column::LookupAggreg, Column::LookupTable])
+                            .chain(
+                                li.runtime_tables_selector
+                                    .as_ref()
+                                    .map(|_| [Column::LookupRuntimeTable].into_iter())
+                                    .into_iter()
+                                    .flatten(),
+                            )
+                            .chain(
+                                self.evals
+                                    .runtime_lookup_table_selector
+                                    .as_ref()
+                                    .map(|_| Column::LookupRuntimeSelector),
+                            )
                     })
-                }
+                    .into_iter()
+                    .flatten(),
+            ) {
+                es.push({
+                    let evals = self
+                        .evals
+                        .get_column(col)
+                        .ok_or(VerifyError::MissingEvaluation(col))?;
+                    vec![evals.zeta.clone(), evals.zeta_omega.clone()]
+                })
+            }
 
-                combined_inner_product(&v, &u, &es)
-            };
+            combined_inner_product(&v, &u, &es)
+        };
 
         let oracles = RandomOracles {
             joint_combiner,
@@ -676,10 +652,6 @@ where
         lookup_sorted,
         runtime_lookup_table,
         runtime_lookup_table_selector,
-        xor_lookup_selector,
-        lookup_gate_lookup_selector,
-        range_check_lookup_selector,
-        foreign_field_mul_lookup_selector,
     } = &proof.evals;
 
     let check_eval_len = |eval: &PointEvaluations<Vec<_>>, str: &'static str| -> Result<()> {
@@ -767,21 +739,6 @@ where
         check_eval_len(
             runtime_lookup_table_selector,
             "runtime lookup table selector",
-        )?
-    }
-    if let Some(xor_lookup_selector) = xor_lookup_selector {
-        check_eval_len(xor_lookup_selector, "xor lookup selector")?
-    }
-    if let Some(lookup_gate_lookup_selector) = lookup_gate_lookup_selector {
-        check_eval_len(lookup_gate_lookup_selector, "lookup gate lookup selector")?
-    }
-    if let Some(range_check_lookup_selector) = range_check_lookup_selector {
-        check_eval_len(range_check_lookup_selector, "range check lookup selector")?
-    }
-    if let Some(foreign_field_mul_lookup_selector) = foreign_field_mul_lookup_selector {
-        check_eval_len(
-            foreign_field_mul_lookup_selector,
-            "foreign field mul lookup selector",
         )?
     }
 
@@ -1155,30 +1112,6 @@ where
                 .as_ref()
                 .map(|_| Column::LookupRuntimeSelector))
             .into_iter()
-            .chain(
-                li.lookup_selectors
-                    .xor
-                    .as_ref()
-                    .map(|_| Column::LookupKindIndex(LookupPattern::Xor)),
-            )
-            .chain(
-                li.lookup_selectors
-                    .lookup
-                    .as_ref()
-                    .map(|_| Column::LookupKindIndex(LookupPattern::Lookup)),
-            )
-            .chain(
-                li.lookup_selectors
-                    .range_check
-                    .as_ref()
-                    .map(|_| Column::LookupKindIndex(LookupPattern::RangeCheck)),
-            )
-            .chain(
-                li.lookup_selectors
-                    .ffmul
-                    .as_ref()
-                    .map(|_| Column::LookupKindIndex(LookupPattern::ForeignFieldMul)),
-            )
         })
         .into_iter()
         .flatten()

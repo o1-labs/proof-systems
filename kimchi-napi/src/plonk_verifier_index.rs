@@ -5,10 +5,7 @@ use ark_poly::{EvaluationDomain, Radix2EvaluationDomain as Domain};
 use kimchi::{
     circuits::{
         constraints::FeatureFlags,
-        lookup::{
-            index::LookupSelectors,
-            lookups::{LookupFeatures, LookupPatterns},
-        },
+        lookup::lookups::{LookupFeatures, LookupPatterns},
         polynomials::permutation::{permutation_vanishing_polynomial, zk_w, Shifts},
         wires::{COLUMNS, PERMUTS},
     },
@@ -19,7 +16,7 @@ use mina_poseidon::pasta::FULL_ROUNDS;
 use napi::{bindgen_prelude::*, Error, Status};
 use napi_derive::napi;
 use paste::paste;
-use poly_commitment::{commitment::PolyComm, ipa::SRS, SRS as _};
+use poly_commitment::{ipa::SRS, SRS as _};
 use serde::{Deserialize, Serialize};
 use std::{path::Path, sync::Arc};
 
@@ -149,64 +146,6 @@ macro_rules! impl_verification_key {
                 }
             }
 
-            #[derive(Clone, Debug, Serialize, Deserialize, Default)]
-            #[napi(object, js_name = [<Wasm $field_name:camel LookupSelectors>])]
-            pub struct [<Napi $field_name:camel LookupSelectors>] {
-                #[napi(js_name = "xor")]
-                pub xor: Option<$NapiPolyComm>,
-                #[napi(js_name = "lookup")]
-                pub lookup: Option<$NapiPolyComm>,
-                #[napi(js_name = "range_check")]
-                pub range_check: Option<$NapiPolyComm>,
-                #[napi(js_name = "ffmul")]
-                pub ffmul: Option<$NapiPolyComm>,
-            }
-            type NapiLookupSelectors = [<Napi $field_name:camel LookupSelectors>];
-
-            impl From<NapiLookupSelectors> for LookupSelectors<PolyComm<$G>> {
-                fn from(x: NapiLookupSelectors) -> Self {
-                    Self {
-                        xor: x.xor.map(Into::into),
-                        lookup: x.lookup.map(Into::into),
-                        range_check: x.range_check.map(Into::into),
-                        ffmul: x.ffmul.map(Into::into),
-                    }
-                }
-            }
-
-            impl From<&NapiLookupSelectors> for LookupSelectors<PolyComm<$G>> {
-                fn from(x: &NapiLookupSelectors) -> Self {
-                    Self {
-                        xor: x.xor.clone().map(Into::into),
-                        lookup: x.lookup.clone().map(Into::into),
-                        range_check: x.range_check.clone().map(Into::into),
-                        ffmul: x.ffmul.clone().map(Into::into),
-                    }
-                }
-            }
-
-            impl From<&LookupSelectors<PolyComm<$G>>> for NapiLookupSelectors {
-                fn from(x: &LookupSelectors<PolyComm<$G>>) -> Self {
-                    Self {
-                        xor: x.xor.clone().map(Into::into),
-                        lookup: x.lookup.clone().map(Into::into),
-                        range_check: x.range_check.clone().map(Into::into),
-                        ffmul: x.ffmul.clone().map(Into::into),
-                    }
-                }
-            }
-
-            impl From<LookupSelectors<PolyComm<$G>>> for NapiLookupSelectors {
-                fn from(x: LookupSelectors<PolyComm<$G>>) -> Self {
-                    Self {
-                        xor: x.xor.clone().map(Into::into),
-                        lookup: x.lookup.clone().map(Into::into),
-                        range_check: x.range_check.clone().map(Into::into),
-                        ffmul: x.ffmul.clone().map(Into::into),
-                    }
-                }
-            }
-
             #[napi(object, js_name = [<Wasm $field_name:camel LookupVerifierIndex>])]
             #[derive(Clone, Debug, Serialize, Deserialize, Default)]
             pub struct [<Napi $field_name:camel LookupVerifierIndex>] {
@@ -215,9 +154,6 @@ macro_rules! impl_verification_key {
 
                 #[napi(js_name = "lookup_table")]
                 pub lookup_table: NapiVector<$NapiPolyComm>,
-
-                #[napi(js_name = "lookup_selectors")]
-                pub lookup_selectors: NapiLookupSelectors,
 
                 #[napi(js_name = "table_ids")]
                 pub table_ids: Option<$NapiPolyComm>,
@@ -235,7 +171,6 @@ macro_rules! impl_verification_key {
                     Self {
                         joint_lookup_used: x.joint_lookup_used.into(),
                         lookup_table: x.lookup_table.clone().iter().map(Into::into).collect(),
-                        lookup_selectors: x.lookup_selectors.clone().into(),
                         table_ids: x.table_ids.clone().map(Into::into),
                         lookup_info: x.lookup_info.into(),
                         runtime_tables_selector: x.runtime_tables_selector.clone().map(Into::into)
@@ -248,7 +183,6 @@ macro_rules! impl_verification_key {
                     Self {
                         joint_lookup_used: x.joint_lookup_used.into(),
                         lookup_table: x.lookup_table.iter().map(Into::into).collect(),
-                        lookup_selectors: x.lookup_selectors.into(),
                         table_ids: x.table_ids.map(Into::into),
                         lookup_info: x.lookup_info.into(),
                         runtime_tables_selector: x.runtime_tables_selector.map(Into::into)
@@ -261,7 +195,6 @@ macro_rules! impl_verification_key {
                     Self {
                         joint_lookup_used: x.joint_lookup_used.into(),
                         lookup_table: x.lookup_table.clone().iter().map(Into::into).collect(),
-                        lookup_selectors: x.lookup_selectors.clone().into(),
                         table_ids: x.table_ids.clone().map(Into::into),
                         lookup_info: x.lookup_info.clone().into(),
                         runtime_tables_selector: x.runtime_tables_selector.clone().map(Into::into)
@@ -274,7 +207,6 @@ macro_rules! impl_verification_key {
                     Self {
                         joint_lookup_used: x.joint_lookup_used.into(),
                         lookup_table: x.lookup_table.iter().map(Into::into).collect(),
-                        lookup_selectors: x.lookup_selectors.into(),
                         table_ids: x.table_ids.map(Into::into),
                         lookup_info: x.lookup_info.into(),
                         runtime_tables_selector: x.runtime_tables_selector.map(Into::into)

@@ -9,7 +9,7 @@ use crate::{
         expr, lookup,
         lookup::{
             constraints::LookupConfiguration,
-            lookups::{LookupFeatures, LookupInfo, LookupPattern, LookupPatterns},
+            lookups::{LookupFeatures, LookupInfo, LookupPatterns},
         },
         polynomials::{
             complete_add::CompleteAdd,
@@ -333,12 +333,8 @@ pub fn linearization_columns<F: FftField>(feature_flags: Option<&FeatureFlags>) 
     h.insert(Index(GateType::Rot64));
     h.insert(Index(GateType::Lookup));
 
-    // lookup selectors
+    // the runtime lookup selector
     h.insert(LookupRuntimeSelector);
-    h.insert(LookupKindIndex(LookupPattern::Xor));
-    h.insert(LookupKindIndex(LookupPattern::Lookup));
-    h.insert(LookupKindIndex(LookupPattern::RangeCheck));
-    h.insert(LookupKindIndex(LookupPattern::ForeignFieldMul));
 
     h
 }

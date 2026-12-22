@@ -100,10 +100,6 @@ macro_rules! impl_proof {
                 pub lookup_sorted: NapiVector<Option<NapiPointEvaluations>>,
                 pub runtime_lookup_table: Option<NapiPointEvaluations>,
                 pub runtime_lookup_table_selector: Option<NapiPointEvaluations>,
-                pub xor_lookup_selector: Option<NapiPointEvaluations>,
-                pub lookup_gate_lookup_selector: Option<NapiPointEvaluations>,
-                pub range_check_lookup_selector: Option<NapiPointEvaluations>,
-                pub foreign_field_mul_lookup_selector: Option<NapiPointEvaluations>,
             }
 
             // Use the object representation as the JS-exposed type.
@@ -201,10 +197,6 @@ macro_rules! impl_proof {
                     lookup_sorted,
                     runtime_lookup_table: x.runtime_lookup_table.map([<point_evals_from_napi_ $field_name:snake>]),
                     runtime_lookup_table_selector: x.runtime_lookup_table_selector.map([<point_evals_from_napi_ $field_name:snake>]),
-                    xor_lookup_selector: x.xor_lookup_selector.map([<point_evals_from_napi_ $field_name:snake>]),
-                    lookup_gate_lookup_selector: x.lookup_gate_lookup_selector.map([<point_evals_from_napi_ $field_name:snake>]),
-                    range_check_lookup_selector: x.range_check_lookup_selector.map([<point_evals_from_napi_ $field_name:snake>]),
-                    foreign_field_mul_lookup_selector: x.foreign_field_mul_lookup_selector.map([<point_evals_from_napi_ $field_name:snake>]),
                 })
             }
 
@@ -245,10 +237,6 @@ macro_rules! impl_proof {
                             .collect(),
                         runtime_lookup_table: x.runtime_lookup_table.as_ref().map([<point_evals_into_napi_ $field_name:snake>]),
                         runtime_lookup_table_selector: x.runtime_lookup_table_selector.as_ref().map([<point_evals_into_napi_ $field_name:snake>]),
-                        xor_lookup_selector: x.xor_lookup_selector.as_ref().map([<point_evals_into_napi_ $field_name:snake>]),
-                        lookup_gate_lookup_selector: x.lookup_gate_lookup_selector.as_ref().map([<point_evals_into_napi_ $field_name:snake>]),
-                        range_check_lookup_selector: x.range_check_lookup_selector.as_ref().map([<point_evals_into_napi_ $field_name:snake>]),
-                        foreign_field_mul_lookup_selector: x.foreign_field_mul_lookup_selector.as_ref().map([<point_evals_into_napi_ $field_name:snake>]),
                     }
                 }
             }
@@ -935,10 +923,6 @@ macro_rules! impl_proof {
                     lookup_sorted: array::from_fn(|_| None),
                     runtime_lookup_table: None,
                     runtime_lookup_table_selector: None,
-                    xor_lookup_selector: None,
-                    lookup_gate_lookup_selector: None,
-                    range_check_lookup_selector: None,
-                    foreign_field_mul_lookup_selector: None,
                     public: None,
                 };
 
