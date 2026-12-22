@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 //TODO use generic challenge
 use super::{
-    berkeley_columns::{BerkeleyChallengeTerm, BerkeleyChallenges},
+    berkeley_columns::{BerkeleyChallengeTerm, BerkeleyChallenges, Column},
     expr::{constraints::ExprOps, Cache, ConstantExpr, ConstantTerm, Constants},
     gate::{CurrOrNext, GateType},
     polynomial::COLUMNS,
@@ -207,7 +207,7 @@ pub trait Argument<F: PrimeField> {
         // An optional gate type, if used to define a gate.
         // This is used to filter the gate, to avoid applying it on the entire domain.
         if let ArgumentType::Gate(gate_type) = Self::ARGUMENT_TYPE {
-            index(gate_type) * combined_constraints
+            E::cell(Column::Index(gate_type), gate_type.selector_row()) * combined_constraints
         } else {
             combined_constraints
         }

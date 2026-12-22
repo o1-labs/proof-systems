@@ -96,6 +96,19 @@ pub enum GateType {
     Rot64,
 }
 
+impl GateType {
+    /// The row, relative to the gate, on which the gate's selector is set.
+    ///
+    /// Gates with lookups on both of their rows set their selector on their second row, so that
+    /// the lookup argument can read it from both.
+    pub fn selector_row(self) -> CurrOrNext {
+        match self {
+            GateType::RangeCheck1 | GateType::ForeignFieldMul => CurrOrNext::Next,
+            _ => CurrOrNext::Curr,
+        }
+    }
+}
+
 /// Gate error
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CircuitGateError {

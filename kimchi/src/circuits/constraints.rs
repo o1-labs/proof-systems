@@ -341,21 +341,15 @@ pub fn selector_polynomial<F: PrimeField>(
     if cfg!(debug_assertions) && disable_gates_checks {
         DP::<F>::zero().evaluate_over_domain_by_ref(*target_domain)
     } else {
+        let mut values = vec![F::zero(); gates.len() + 1];
+        for (row, gate) in gates.iter().enumerate() {
+            if gate.typ == gate_type {
+                values[row + gate_type.selector_row().shift()] = F::one();
+            }
+        }
+
         // Coefficient form
-        let coeff = E::<F, D<F>>::from_vec_and_domain(
-            gates
-                .iter()
-                .map(|gate| {
-                    if gate.typ == gate_type {
-                        F::one()
-                    } else {
-                        F::zero()
-                    }
-                })
-                .collect(),
-            domain.d1,
-        )
-        .interpolate();
+        let coeff = E::<F, D<F>>::from_vec_and_domain(values, domain.d1).interpolate();
 
         coeff.evaluate_over_domain_by_ref(*target_domain)
     }
