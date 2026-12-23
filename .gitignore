@@ -56,3 +56,6 @@ CLAUDE.md
 
 # Node.js
 node_modules/
+
+# Sparse checkout of the open MIPS tests (see make setup-open-mips-tests)
+o1vm/ethereum-optimism
