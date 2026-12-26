@@ -119,6 +119,10 @@ pub enum SetupError {
 pub enum VerifierIndexError {
     #[error("srs has already been set")]
     SRSHasBeenSet,
+    #[error("the domain is not the canonical domain of its size")]
+    NonCanonicalDomain,
+    #[error("the permutation shifts are not the canonical shifts of the domain")]
+    NonCanonicalShifts,
 }
 
 // Handling of lookup errors happening inside creation of LookupConstraintSystem

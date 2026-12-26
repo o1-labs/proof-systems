@@ -4,13 +4,14 @@ use crate::{
         polynomials::generic::testing::{create_circuit, fill_in_witness},
         wires::COLUMNS,
     },
+    error::VerifierIndexError,
     proof::ProverProof,
     prover_index::testing::new_index_for_test,
     verifier::verify,
     verifier_index::VerifierIndex,
 };
 use ark_ec::short_weierstrass::Affine;
-use ark_ff::Zero;
+use ark_ff::{Field, Zero};
 use core::array;
 use groupmap::GroupMap;
 use mina_curves::pasta::{Fp, Vesta, VestaParameters};
@@ -103,5 +104,27 @@ mod tests {
         )
         .unwrap();
         println!("- time to verify: {}ms", start.elapsed().as_millis());
+    }
+
+    #[test]
+    fn test_verifier_index_canonical() {
+        let gates = create_circuit(0, 0);
+        let index = new_index_for_test::<FULL_ROUNDS, Vesta>(gates, 0);
+        let verifier_index = index.verifier_index();
+        assert!(verifier_index.check_canonical().is_ok());
+
+        let mut non_canonical_domain = verifier_index.clone();
+        non_canonical_domain.domain.group_gen = non_canonical_domain.domain.group_gen.square();
+        assert!(matches!(
+            non_canonical_domain.check_canonical(),
+            Err(VerifierIndexError::NonCanonicalDomain)
+        ));
+
+        let mut non_canonical_shifts = verifier_index;
+        non_canonical_shifts.shift.swap(1, 2);
+        assert!(matches!(
+            non_canonical_shifts.check_canonical(),
+            Err(VerifierIndexError::NonCanonicalShifts)
+        ));
     }
 }

@@ -7,14 +7,15 @@ use crate::{
         berkeley_columns::{BerkeleyChallengeTerm, Column},
         expr::{Linearization, PolishToken},
         lookup::{index::LookupSelectors, lookups::LookupInfo},
-        polynomials::permutation::{vanishes_on_last_n_rows, zk_w},
+        polynomials::permutation::{vanishes_on_last_n_rows, zk_w, Shifts},
         wires::{COLUMNS, PERMUTS},
     },
     curve::KimchiCurve,
+    error::VerifierIndexError,
 };
 use alloc::{sync::Arc, vec::Vec};
 use ark_ff::PrimeField;
-use ark_poly::{univariate::DensePolynomial, Radix2EvaluationDomain as D};
+use ark_poly::{univariate::DensePolynomial, EvaluationDomain, Radix2EvaluationDomain as D};
 #[cfg(not(feature = "std"))]
 use core::cell::OnceCell as OnceLock;
 use mina_poseidon::FqSponge;
@@ -343,6 +344,24 @@ impl<const FULL_ROUNDS: usize, G: KimchiCurve<FULL_ROUNDS>, Srs>
         self.w.get_or_init(|| zk_w(self.domain, self.zk_rows))
     }
 
+    /// Checks that the domain and the permutation shifts are the canonical
+    /// ones for the size of the domain, as constructed from a circuit.
+    ///
+    /// # Errors
+    ///
+    /// Will give error if the domain or the shifts are not canonical.
+    pub fn check_canonical(&self) -> Result<(), VerifierIndexError> {
+        let domain = D::<G::ScalarField>::new(self.domain.size())
+            .ok_or(VerifierIndexError::NonCanonicalDomain)?;
+        if self.domain != domain {
+            return Err(VerifierIndexError::NonCanonicalDomain);
+        }
+        if self.shift != *Shifts::new(&domain).shifts() {
+            return Err(VerifierIndexError::NonCanonicalShifts);
+        }
+        Ok(())
+    }
+
     /// Deserializes a [`VerifierIndex`] from a file, given a pointer to an SRS and an optional offset in the file.
     ///
     /// # Errors
@@ -370,6 +389,10 @@ impl<const FULL_ROUNDS: usize, G: KimchiCurve<FULL_ROUNDS>, Srs>
 
         // deserialize
         let mut verifier_index = Self::deserialize(&mut rmp_serde::Deserializer::new(reader))
+            .map_err(|e| e.to_string())?;
+
+        verifier_index
+            .check_canonical()
             .map_err(|e| e.to_string())?;
 
         // fill in the rest
