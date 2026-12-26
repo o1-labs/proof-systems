@@ -484,7 +484,11 @@ macro_rules! impl_verification_key {
                 index: String,
             ) -> napi::Result<NapiPlonkVerifierIndex> {
                 match serde_json::from_str::<VerifierIndex<FULL_ROUNDS, $G, SRS<$G>>>(&index) {
-                    Ok(vi) => Ok(NapiPlonkVerifierIndex::from((&vi, srs))),
+                    Ok(vi) => {
+                        vi.check_canonical()
+                            .map_err(|e| Error::new(Status::InvalidArg, e.to_string()))?;
+                        Ok(NapiPlonkVerifierIndex::from((&vi, srs)))
+                    }
                     Err(e) => Err(Error::new(Status::GenericFailure, e.to_string())),
                 }
             }

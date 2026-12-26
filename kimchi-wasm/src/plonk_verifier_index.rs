@@ -864,7 +864,11 @@ macro_rules! impl_verification_key {
             ) -> Result<WasmPlonkVerifierIndex, JsError> {
                 let vi: Result<DlogVerifierIndex<FULL_ROUNDS, $G, <OpeningProof<$G, FULL_ROUNDS> as poly_commitment::OpenProof<$G, FULL_ROUNDS>>::SRS>, serde_json::Error> = serde_json::from_str(&index);
                 match vi {
-                    Ok(vi) => Ok(to_wasm(srs, vi)),
+                    Ok(vi) => {
+                        vi.check_canonical()
+                            .map_err(|e| JsError::new(&(e.to_string())))?;
+                        Ok(to_wasm(srs, vi))
+                    }
                     Err(e) => Err(JsError::new(&(e.to_string()))),
                 }
             }
