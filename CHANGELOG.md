@@ -29,6 +29,11 @@ and this project adheres to
   evaluations to the d1 subdomain instead of running a full d8 iFFT, and
   parallelise the d8 lookup-table and sorted-polynomial construction. Proofs are
   unchanged ([#3587](https://github.com/o1-labs/proof-systems/pull/3587))
+- Reject verifier indices whose domain or permutation shifts are not the
+  canonical ones for the domain's size, as checked by the new
+  `VerifierIndex::check_canonical`, when reading them with
+  `VerifierIndex::from_file` or with the napi and wasm JSON deserializers
+  ([#3662](https://github.com/o1-labs/proof-systems/pull/3662))
 
 #### Removed
 
