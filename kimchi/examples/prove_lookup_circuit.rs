@@ -1,15 +1,15 @@
 //! Prove a range-check-heavy circuit, for profiling the prover's lookup path.
 //!
 //! The benches in this crate build circuits of generic gates only, so they
-//! never exercise the joint lookup table, the sorted polynomials or the
+//! never exercise the joint lookup table, the lookup multiplicities or the
 //! lookup aggregation.
 //!
 //! This example builds a circuit of multi-range-check gadgets, which is the
 //! shape foreign-field arithmetic produces: every 3-limb value has its 88-bit
 //! limbs range-checked, so circuits dominated by foreign-field work are
 //! dominated by these gates. They draw on kimchi's fixed 12-bit range check
-//! table with several lookups per row, so both the joint lookup table and the
-//! sorted polynomials are substantial.
+//! table with several lookups per row, so the joint lookup table is
+//! substantial.
 //!
 //! Usage:
 //!

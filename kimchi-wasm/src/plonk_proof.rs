@@ -1,7 +1,7 @@
 use crate::wasm_vector::{fp::WasmVecVecFp, fq::WasmVecVecFq, WasmVector};
 use ark_ec::AffineRepr;
 use ark_ff::One;
-use core::{array, convert::TryInto};
+use core::convert::TryInto;
 use groupmap::GroupMap;
 use kimchi::{
     circuits::{lookup::runtime_tables::RuntimeTable, wires::COLUMNS},
@@ -117,7 +117,7 @@ macro_rules! impl_proof {
             pub struct [<Wasm $field_name:camel LookupCommitments>]
             {
                 #[wasm_bindgen(skip)]
-                pub sorted: WasmVector<$WasmPolyComm>,
+                pub multiplicity: $WasmPolyComm,
                 #[wasm_bindgen(skip)]
                 pub aggreg: $WasmPolyComm,
                 #[wasm_bindgen(skip)]
@@ -130,15 +130,15 @@ macro_rules! impl_proof {
             impl [<Wasm $field_name:camel LookupCommitments>] {
                 #[wasm_bindgen(constructor)]
                 pub fn new(
-                    sorted: WasmVector<$WasmPolyComm>,
+                    multiplicity: $WasmPolyComm,
                     aggreg: $WasmPolyComm,
                     runtime: Option<$WasmPolyComm>) -> Self {
-                    WasmLookupCommitments { sorted, aggreg, runtime }
+                    WasmLookupCommitments { multiplicity, aggreg, runtime }
                 }
 
                 #[wasm_bindgen(getter)]
-                pub fn sorted(&self) -> WasmVector<$WasmPolyComm> {
-                    self.sorted.clone()
+                pub fn multiplicity(&self) -> $WasmPolyComm {
+                    self.multiplicity.clone()
                 }
 
                 #[wasm_bindgen(getter)]
@@ -152,8 +152,8 @@ macro_rules! impl_proof {
                 }
 
                 #[wasm_bindgen(setter)]
-                pub fn set_sorted(&mut self, s: WasmVector<$WasmPolyComm>) {
-                    self.sorted = s
+                pub fn set_multiplicity(&mut self, m: $WasmPolyComm) {
+                    self.multiplicity = m
                 }
 
                 #[wasm_bindgen(setter)]
@@ -171,7 +171,7 @@ macro_rules! impl_proof {
             impl From<&LookupCommitments<$G>> for WasmLookupCommitments {
                 fn from(x: &LookupCommitments<$G>) -> Self {
                     WasmLookupCommitments {
-                        sorted: x.sorted.iter().map(Into::into).collect(),
+                        multiplicity: x.multiplicity.clone().into(),
                         aggreg: x.aggreg.clone().into(),
                         runtime: x.runtime.clone().map(Into::into)
                     }
@@ -181,7 +181,7 @@ macro_rules! impl_proof {
             impl From<LookupCommitments<$G>> for WasmLookupCommitments {
                 fn from(x: LookupCommitments<$G>) -> Self {
                     WasmLookupCommitments {
-                        sorted: x.sorted.into_iter().map(Into::into).collect(),
+                        multiplicity: x.multiplicity.into(),
                         aggreg: x.aggreg.into(),
                         runtime: x.runtime.map(Into::into)
                     }
@@ -191,7 +191,7 @@ macro_rules! impl_proof {
             impl From<&WasmLookupCommitments> for LookupCommitments<$G> {
                 fn from(x: &WasmLookupCommitments) -> Self {
                     LookupCommitments {
-                        sorted: x.sorted.iter().map(Into::into).collect(),
+                        multiplicity: x.multiplicity.clone().into(),
                         aggreg: x.aggreg.clone().into(),
                         runtime: x.runtime.clone().map(Into::into)
                     }
@@ -201,7 +201,7 @@ macro_rules! impl_proof {
             impl From<WasmLookupCommitments> for LookupCommitments<$G> {
                 fn from(x: WasmLookupCommitments) -> Self {
                     LookupCommitments {
-                        sorted: x.sorted.into_iter().map(Into::into).collect(),
+                        multiplicity: x.multiplicity.into(),
                         aggreg: x.aggreg.into(),
                         runtime: x.runtime.map(Into::into)
                     }
@@ -825,7 +825,7 @@ macro_rules! impl_proof {
                     lookup_gate_selector: None,
                     lookup_aggregation: None,
                     lookup_table: None,
-                    lookup_sorted: array::from_fn(|_| None),
+                    lookup_multiplicity: None,
                     runtime_lookup_table: None,
                     runtime_lookup_table_selector: None,
                     public: None,

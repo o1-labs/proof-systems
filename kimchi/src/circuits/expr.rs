@@ -596,8 +596,6 @@ pub enum FeatureFlag {
     LookupPattern(LookupPattern),
     /// Enabled if the table width is at least the given number
     TableWidth(isize), // NB: isize so that we don't need to convert for OCaml :(
-    /// Enabled if the number of lookups per row is at least the given number
-    LookupsPerRow(isize), // NB: isize so that we don't need to convert for OCaml :(
 }
 
 impl FeatureFlag {
@@ -809,11 +807,6 @@ where
                             .patterns
                             .into_iter()
                             .any(|feature| feature.max_joint_size() >= (*width as u32)),
-                        LookupsPerRow(count) => features
-                            .lookup_features
-                            .patterns
-                            .into_iter()
-                            .any(|feature| feature.max_lookups_per_row() >= (*count as usize)),
                     }
                 };
                 if is_enabled {

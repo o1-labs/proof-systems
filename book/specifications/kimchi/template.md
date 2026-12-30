@@ -129,10 +129,9 @@ the prover at runtime, and used to construct the proof.
 **Table trace**. Represents the concatenation of all the lookup tables, combined
 into a single column at runtime by both the prover and the verifier.
 
-**Sorted trace**. Represents the processed (see the lookup section)
-concatenation of the queries trace and the table trace. It is produced at
-runtime by the prover. The sorted trace is long enough that it is split in
-several columns.
+**Multiplicity trace**. This is a one column table that counts how many times
+each row of the table trace is looked up. It is produced at runtime by the
+prover.
 
 **Lookup (aggregation, or permutation) trace**. This is a one column table that
 is similar to the wiring (permutation) trace we talked above. It is produced at
@@ -297,7 +296,7 @@ RangeCheck0(x) + RangeCheck1(ωx) + RangeCheck1(x) + Rot64(x)
 | :---: | :---: | :----: | --- | :---: | :---: | :----: | --- | :---: | :---: | :----: | --- | :---: | :----: | :----: |
 | 1, r3 | 1, r7 | 1, r11 | -   | 1, r4 | 1, r8 | 1, r12 | -   | 1, r5 | 1, r9 | 1, r13 | -   | 1, r6 | 1, r10 | 1, r14 |
 
-#### Producing the sorted table as the prover
+#### The Lookup Constraints
 
 {sections.lookup}
 
@@ -493,7 +492,7 @@ sequenceDiagram
     Prover->>Verifier: permutation commitment
 
     opt lookup
-        Prover->>Verifier: sorted
+        Prover->>Verifier: multiplicity
         Prover->>Verifier: aggreg
     end
 
@@ -523,7 +522,7 @@ sequenceDiagram
     Prover->>Verifier: the 15 coefficients c_i(zeta) & c_i(zeta * omega)
 
     opt lookup
-        Prover->>Verifier: sorted(zeta) & sorted(zeta * omega)
+        Prover->>Verifier: multiplicity(zeta) & multiplicity(zeta * omega)
         Prover->>Verifier: aggreg(zeta) & aggreg(zeta * omega)
         Prover->>Verifier: table(zeta) & table(zeta * omega)
     end

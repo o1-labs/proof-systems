@@ -11,7 +11,7 @@ use ark_poly::{
     Radix2EvaluationDomain as D,
 };
 use o1_utils::field_helpers::i32_to_field;
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_with::serde_as;
 use thiserror::Error;
 
@@ -59,8 +59,7 @@ pub struct LookupConstraintSystem<F: FftField> {
     pub runtime_table_offset: Option<usize>,
 
     /// Configuration for the lookup constraint.
-    #[serde(bound = "LookupConfiguration<F>: Serialize + DeserializeOwned")]
-    pub configuration: LookupConfiguration<F>,
+    pub configuration: LookupConfiguration,
 }
 
 impl<F: PrimeField> LookupConstraintSystem<F> {
@@ -274,7 +273,7 @@ impl<F: PrimeField> LookupConstraintSystem<F> {
                 }
 
                 // If a table has ID 0, then it must have a zero entry.
-                // This is for the dummy lookups to work.
+                // This ensures that padding the end of the table with zeroes adds no entries to it.
                 if has_table_id_0 && !has_table_id_0_with_zero_entry {
                     return Err(LookupError::TableIDZeroMustHaveZeroEntry);
                 }
