@@ -399,7 +399,7 @@ const LOOKUP_GATES: [(GateType, FeatureFlag, GateEnabled); 6] = [
 
 /// An expression that is one on the rows where `pattern` applies, built from the selectors of
 /// the gates that trigger it.
-fn pattern_selector<F: FftField>(
+pub(super) fn pattern_selector<F: FftField>(
     pattern: LookupPattern,
     feature_flags: Option<&FeatureFlags>,
 ) -> E<F> {
