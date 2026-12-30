@@ -13,13 +13,20 @@ use {
         polynomial::COLUMNS,
         wires::Wire,
     },
+    crate::{proof::ProverProof, verifier::verify},
     ark_ff::{UniformRand, Zero},
     core::array,
+    groupmap::GroupMap,
     mina_curves::pasta::{Fp, Vesta, VestaParameters},
     mina_poseidon::{
         constants::PlonkSpongeConstantsKimchi,
         pasta::FULL_ROUNDS,
         sponge::{DefaultFqSponge, DefaultFrSponge},
+    },
+    poly_commitment::{
+        commitment::{CommitmentCurve, PolyComm},
+        ipa::OpeningProof,
+        SRS,
     },
     rand::{prelude::*, Rng},
 };
@@ -875,4 +882,62 @@ fn test_dummy_zero_entry_is_counted_while_computing_domain_size() {
     // The prover-mode version checks that adding a dummy zero entry bumps
     // the domain to the next power of two via ProverIndex; without the
     // prover there is no ProverIndex to inspect the domain size.
+}
+
+// If beta did not depend on the multiplicities, a prover could choose them after seeing it to
+// make any lookup succeed.
+#[cfg(feature = "prover")]
+#[test]
+fn test_beta_depends_on_the_lookup_multiplicities() {
+    type Proof = ProverProof<Vesta, OpeningProof<Vesta, FULL_ROUNDS>, FULL_ROUNDS>;
+
+    let gates = (0..4)
+        .map(|row| CircuitGate::new(GateType::Lookup, Wire::for_row(row), vec![]))
+        .collect();
+    let witness: [Vec<Fp>; COLUMNS] = array::from_fn(|_| vec![Fp::zero(); 4]);
+    let runner = TestFramework::<FULL_ROUNDS, Vesta>::default()
+        .gates(gates)
+        .witness(witness.clone())
+        .lookup_tables(vec![LookupTable {
+            id: 0,
+            data: vec![vec![Fp::zero()]; 2],
+        }])
+        .setup();
+    let index = runner.prover_index();
+    let verifier_index = index.verifier_index();
+    let group_map = <Vesta as CommitmentCurve>::Map::setup();
+
+    let mut proof = Proof::create::<BaseSponge, ScalarSponge, _>(
+        &group_map,
+        witness,
+        &[],
+        index,
+        &mut rand::rngs::OsRng,
+    )
+    .unwrap();
+
+    let public_comm = PolyComm::new(vec![verifier_index.srs().blinding_commitment()]);
+    let beta = |proof: &Proof| {
+        proof
+            .oracles::<BaseSponge, ScalarSponge, _>(&verifier_index, &public_comm, None)
+            .unwrap()
+            .oracles
+            .beta
+    };
+    let verify = |proof: &Proof| {
+        verify::<FULL_ROUNDS, Vesta, BaseSponge, ScalarSponge, _>(
+            &group_map,
+            &verifier_index,
+            proof,
+            &[],
+        )
+    };
+
+    let honest_beta = beta(&proof);
+    assert!(verify(&proof).is_ok());
+
+    let lookup = proof.commitments.lookup.as_mut().unwrap();
+    lookup.multiplicity = lookup.aggreg.clone();
+    assert_ne!(beta(&proof), honest_beta);
+    assert!(verify(&proof).is_err());
 }
