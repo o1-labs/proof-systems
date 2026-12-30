@@ -88,9 +88,6 @@ where
     /// to the concatenated lookup tables.
     table_id_combiner: Option<F>,
 
-    /// The combined lookup entry that can be used as dummy value
-    dummy_lookup_value: Option<F>,
-
     /// The combined lookup table
     joint_lookup_table: Option<DensePolynomial<F>>,
     joint_lookup_table_d8: Option<Evaluations<F, D<F>>>,
@@ -473,14 +470,6 @@ where
                 G::ScalarField::zero()
             };
             lookup_context.table_id_combiner = Some(table_id_combiner);
-
-            //~~ * Compute the dummy lookup value as the combination of the last entry of the XOR table (so `(0, 0, 0)`).
-            //~~   Warning: This assumes that we always use the XOR table when using lookups.
-            let dummy_lookup_value = lcs
-                .configuration
-                .dummy_lookup
-                .evaluate(&joint_combiner, &table_id_combiner);
-            lookup_context.dummy_lookup_value = Some(dummy_lookup_value);
 
             //~~ * Compute the lookup table values as the combination of the lookup table entries.
             let joint_lookup_table_d8 = {

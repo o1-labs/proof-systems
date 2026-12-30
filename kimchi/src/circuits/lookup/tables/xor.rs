@@ -7,8 +7,7 @@ use ark_ff::Field;
 //~
 //~ This is because tables are extended to the full size of a column (essentially)
 //~ by padding them with their final value. And, having the value `(0, 0, 0)` here means
-//~ that when we commit to this table and use the dummy value in the `lookup_sorted`
-//~ columns, those entries that have the dummy value of
+//~ that when we commit to this table, those entries that have the dummy value of
 //~
 //~ $$0 = 0 + j*0 + j^2*0$$
 //~
