@@ -424,6 +424,7 @@ impl<F: PrimeField> CircuitGate<F> {
 
         let constants = expr::Constants {
             mds: &G::sponge_params().mds,
+            permutation_shifts: cs.shift.to_vec(),
             endo_coefficient: cs.endo,
             zk_rows: cs.zk_rows,
         };
