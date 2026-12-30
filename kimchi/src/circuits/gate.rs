@@ -213,6 +213,7 @@ impl<F: PrimeField> CircuitGate<F> {
         let constants = expr::Constants {
             endo_coefficient: cs.endo,
             mds: &G::sponge_params().mds,
+            permutation_shifts: cs.shift.to_vec(),
             zk_rows: cs.zk_rows,
         };
         //TODO : use generic challenges, since we do not need those here

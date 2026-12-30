@@ -33,7 +33,7 @@ use crate::{
         },
         gate::{CurrOrNext, GateType},
         lookup::{index::LookupSelectors, lookups::LookupPattern},
-        wires::COLUMNS,
+        wires::{COLUMNS, PERMUTS},
     },
     collections::HashMap,
     proof::{PointEvaluations, ProofEvaluations},
@@ -262,7 +262,7 @@ impl<'a, F: FftField> ColumnEnvironment<'a, F, BerkeleyChallengeTerm, BerkeleyCh
                 None => None,
                 Some(e) => Some(e),
             },
-            Permutation(_) => None,
+            Permutation(i) => Some(&self.permutation[*i]),
         }
     }
 
@@ -331,6 +331,8 @@ pub struct Environment<'a, F: FftField> {
     pub witness: &'a [Evaluations<F, D<F>>; COLUMNS],
     /// The coefficient column polynomials
     pub coefficient: &'a [Evaluations<F, D<F>>; COLUMNS],
+    /// The permutation column polynomials
+    pub permutation: &'a [Evaluations<F, D<F>>; PERMUTS],
     /// The polynomial that vanishes on the zero-knowledge rows and the row before.
     pub vanishes_on_zero_knowledge_and_previous_rows: &'a Evaluations<F, D<F>>,
     /// The polynomial that vanishes on the first two zero-knowledge rows and the last row.

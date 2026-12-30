@@ -78,6 +78,9 @@ pub struct Constants<F: 'static> {
     pub endo_coefficient: F,
     /// The MDS matrix
     pub mds: &'static [[F; 3]; 3],
+    /// The coset representatives of the permutation argument, or empty for
+    /// circuits without one
+    pub permutation_shifts: Vec<F>,
     /// The number of zero-knowledge rows
     pub zk_rows: u64,
 }
@@ -161,8 +164,9 @@ pub struct Variable<Column> {
 
 /// Define the constant terms an expression can use.
 /// It can be any constant term (`Literal`), a matrix (`Mds` - used by the
-/// permutation used by Poseidon for instance), or endomorphism coefficients
-/// (`EndoCoefficient` - used as an optimisation).
+/// permutation used by Poseidon for instance), endomorphism coefficients
+/// (`EndoCoefficient` - used as an optimisation), or the coset representative
+/// of a permuted column (`PermutationShift`).
 /// As for `challengeTerm`, it has been used initially to implement the PLONK
 /// IOP, with the custom gate Poseidon. However, the terms have no built-in
 /// semantic in the expression framework.
@@ -172,6 +176,7 @@ pub struct Variable<Column> {
 pub enum ConstantTerm<F> {
     EndoCoefficient,
     Mds { row: usize, col: usize },
+    PermutationShift(usize),
     Literal(F),
 }
 
@@ -234,6 +239,9 @@ impl<F: Clone> Literal for ConstantTerm<F> {
             }
             ConstantTerm::Mds { row, col } => {
                 ConstantTerm::Literal(constants.mds[*row][*col].clone())
+            }
+            ConstantTerm::PermutationShift(i) => {
+                ConstantTerm::Literal(constants.permutation_shifts[*i].clone())
             }
             ConstantTerm::Literal(_) => self.clone(),
         }
@@ -498,6 +506,7 @@ impl<F: Field, ChallengeTerm: Copy> ConstantExpr<F, ChallengeTerm> {
             Atom(Challenge(challenge_term)) => chals[*challenge_term],
             Atom(Constant(ConstantTerm::EndoCoefficient)) => c.endo_coefficient,
             Atom(Constant(ConstantTerm::Mds { row, col })) => c.mds[*row][*col],
+            Atom(Constant(ConstantTerm::PermutationShift(i))) => c.permutation_shifts[*i],
             Atom(Constant(ConstantTerm::Literal(x))) => *x,
             Pow(x, p) => x.value(c, chals).pow([*p]),
             Mul(x, y) => x.value(c, chals) * y.value(c, chals),
@@ -613,6 +622,8 @@ pub enum ExprInner<C, Column> {
     /// UnnormalizedLagrangeBasis(i) is
     /// (x^n - 1) / (x - omega^i)
     UnnormalizedLagrangeBasis(RowOffset),
+    /// The polynomial `x`
+    Identity,
 }
 
 /// An multi-variate polynomial over the base ring `C` with
@@ -622,6 +633,7 @@ pub enum ExprInner<C, Column> {
 /// - VanishesOnZeroKnowledgeAndPreviousRows
 /// - PermutationVanishingPolynomial
 /// - UnnormalizedLagrangeBasis(i) for `i : i32`
+/// - Identity
 ///
 /// This represents a PLONK "custom constraint", which enforces that
 /// the corresponding combination of the polynomials corresponding to
@@ -682,7 +694,8 @@ impl<T: Literal, Column: Clone> Literal for ExprInner<T, Column> {
             ExprInner::Cell(_)
             | ExprInner::VanishesOnZeroKnowledgeAndPreviousRows
             | ExprInner::PermutationVanishingPolynomial
-            | ExprInner::UnnormalizedLagrangeBasis(_) => self.clone(),
+            | ExprInner::UnnormalizedLagrangeBasis(_)
+            | ExprInner::Identity => self.clone(),
         }
     }
 }
@@ -836,6 +849,8 @@ pub enum PolishToken<F, Column, ChallengeTerm> {
     /// `(x - w^{n - zk_rows}) * (x - w^{n - zk_rows + 1}) * (x - w^{n - 1})`
     PermutationVanishingPolynomial,
     UnnormalizedLagrangeBasis(RowOffset),
+    /// The polynomial `x`
+    Identity,
     Store,
     Load(usize),
     /// Skip the given number of tokens if the feature is enabled.
@@ -889,6 +904,7 @@ impl<F: FftField, Column: Copy, ChallengeTerm: Copy> PolishToken<F, Column, Chal
                 Challenge(challenge_term) => stack.push(chals[*challenge_term]),
                 Constant(EndoCoefficient) => stack.push(c.endo_coefficient),
                 Constant(Mds { row, col }) => stack.push(c.mds[*row][*col]),
+                Constant(PermutationShift(i)) => stack.push(c.permutation_shifts[*i]),
                 VanishesOnZeroKnowledgeAndPreviousRows => {
                     stack.push(eval_vanishes_on_last_n_rows(d, c.zk_rows + 1, pt))
                 }
@@ -903,6 +919,7 @@ impl<F: FftField, Column: Copy, ChallengeTerm: Copy> PolishToken<F, Column, Chal
                     };
                     stack.push(unnormalized_lagrange_basis(&d, offset, &pt))
                 }
+                Identity => stack.push(pt),
                 Constant(Literal(x)) => stack.push(*x),
                 Dup => stack.push(stack[stack.len() - 1]),
                 Cell(v) => stack.push(v.evaluate(evals)?),
@@ -986,6 +1003,7 @@ impl<C, Column> Expr<C, Column> {
             Atom(VanishesOnZeroKnowledgeAndPreviousRows) => zk_rows + 1,
             Atom(PermutationVanishingPolynomial) => 3,
             Atom(UnnormalizedLagrangeBasis(_)) => d1_size,
+            Atom(Identity) => 1,
             Atom(Cell(_)) => d1_size,
             Square(x) => 2 * x.degree(d1_size, zk_rows),
             Mul(x, y) => (*x).degree(d1_size, zk_rows) + (*y).degree(d1_size, zk_rows),
@@ -1694,6 +1712,7 @@ impl<F: FftField, Column: Copy, ChallengeTerm: Copy> Expr<ConstantExpr<F, Challe
             Expr::Atom(ExprInner::UnnormalizedLagrangeBasis(i)) => {
                 res.push(PolishToken::UnnormalizedLagrangeBasis(*i));
             }
+            Expr::Atom(ExprInner::Identity) => res.push(PolishToken::Identity),
             Expr::Add(x, y) => {
                 x.to_polish_(cache, res);
                 y.to_polish_(cache, res);
@@ -1775,6 +1794,8 @@ pub enum PolishTokenForOCamlEvaluationOrder<F, Column, ChallengeTerm> {
     /// `(x - w^{n - zk_rows}) * (x - w^{n - zk_rows + 1}) * (x - w^{n - 1})`
     PermutationVanishingPolynomial,
     UnnormalizedLagrangeBasis(RowOffset),
+    /// The polynomial `x`
+    Identity,
     Pow(u64),
     Double,
     Square,
@@ -1856,6 +1877,7 @@ impl<'a, F: Copy, Column: Copy, ChallengeTerm: AlphaChallengeTerm<'a>>
             ExprInner::UnnormalizedLagrangeBasis(i) => {
                 res.push(PolishTokenForOCamlEvaluationOrder::UnnormalizedLagrangeBasis(*i))
             }
+            ExprInner::Identity => res.push(PolishTokenForOCamlEvaluationOrder::Identity),
         }
     }
 
@@ -2011,6 +2033,7 @@ impl<F: FftField, Column: PartialEq + Copy, ChallengeTerm: Copy>
             }
             Atom(PermutationVanishingPolynomial) => Atom(PermutationVanishingPolynomial),
             Atom(UnnormalizedLagrangeBasis(i)) => Atom(UnnormalizedLagrangeBasis(*i)),
+            Atom(Identity) => Atom(Identity),
             Add(x, y) => x.evaluate_constants_(c, chals) + y.evaluate_constants_(c, chals),
             Mul(x, y) => x.evaluate_constants_(c, chals) * y.evaluate_constants_(c, chals),
             Sub(x, y) => x.evaluate_constants_(c, chals) - y.evaluate_constants_(c, chals),
@@ -2084,6 +2107,7 @@ impl<F: FftField, Column: PartialEq + Copy, ChallengeTerm: Copy>
                 };
                 Ok(unnormalized_lagrange_basis(&d, offset, &pt))
             }
+            Atom(Identity) => Ok(pt),
             Atom(Cell(v)) => v.evaluate(evals),
             Cache(_, e) => e.evaluate_(d, pt, evals, c, chals),
             IfFeature(feature, e1, e2) => {
@@ -2179,6 +2203,7 @@ impl<F: FftField, Column: Copy> Expr<F, Column> {
                 };
                 Ok(unnormalized_lagrange_basis(&d, offset, &pt))
             }
+            Atom(Identity) => Ok(pt),
             Atom(Cell(v)) => v.evaluate(evals),
             Cache(_, e) => e.evaluate(d, pt, zk_rows, evals),
             IfFeature(feature, e1, e2) => {
@@ -2351,6 +2376,10 @@ impl<F: FftField, Column: Copy> Expr<F, Column> {
                     evals: unnormalized_lagrange_evals(env.l0_1(), offset, d, env),
                 }
             }
+            Expr::Atom(ExprInner::Identity) => EvalResult::Evals {
+                domain: d,
+                evals: Evaluations::from_vec_and_domain(dom.1.elements().collect(), dom.1),
+            },
             Expr::Atom(ExprInner::Cell(Variable { col, row })) => {
                 let evals: &'a Evaluations<F, D<F>> = {
                     match env.get_column(col) {
@@ -2602,6 +2631,7 @@ where
             Atom(VanishesOnZeroKnowledgeAndPreviousRows) => true,
             Atom(PermutationVanishingPolynomial) => true,
             Atom(UnnormalizedLagrangeBasis(_)) => true,
+            Atom(Identity) => true,
             Cache(_, x) => x.is_constant(evaluated),
             IfFeature(_, e1, e2) => e1.is_constant(evaluated) && e2.is_constant(evaluated),
         }
@@ -2651,6 +2681,7 @@ where
                 constant(Atom(VanishesOnZeroKnowledgeAndPreviousRows))
             }
             Atom(PermutationVanishingPolynomial) => constant(Atom(PermutationVanishingPolynomial)),
+            Atom(Identity) => constant(Atom(Identity)),
             Atom(Constant(c)) => constant(Atom(Constant(c.clone()))),
             Atom(Cell(var)) => sing(vec![*var], Atom(Constant(F::one()))),
             Add(e1, e2) => {
@@ -3008,6 +3039,7 @@ impl<F: PrimeField> FormattedOutput for ConstantTerm<F> {
         match self {
             EndoCoefficient => "endo_coefficient".to_string(),
             Mds { row, col } => format!("mds({row}, {col})"),
+            PermutationShift(i) => format!("permutation_shift({i})"),
             Literal(x) => format!(
                 "field(\"{:#066X}\")",
                 Into::<num_bigint::BigUint>::into(x.into_bigint())
@@ -3020,6 +3052,7 @@ impl<F: PrimeField> FormattedOutput for ConstantTerm<F> {
         match self {
             EndoCoefficient => "endo\\_coefficient".to_string(),
             Mds { row, col } => format!("mds({row}, {col})"),
+            PermutationShift(i) => format!("permutation\\_shift({i})"),
             Literal(x) => format!("\\mathbb{{F}}({})", x.into_bigint().into()),
         }
     }
@@ -3029,6 +3062,7 @@ impl<F: PrimeField> FormattedOutput for ConstantTerm<F> {
         match self {
             EndoCoefficient => "endo_coefficient".to_string(),
             Mds { row, col } => format!("mds({row}, {col})"),
+            PermutationShift(i) => format!("permutation_shift({i})"),
             Literal(x) => format!("0x{}", x.to_hex()),
         }
     }
@@ -3273,6 +3307,7 @@ where
                 "vanishes_on_zero_knowledge_and_previous_rows".to_string()
             }
             Atom(PermutationVanishingPolynomial) => "permutation_vanishing_polynomial".to_string(),
+            Atom(Identity) => "x".to_string(),
             Add(x, y) => format!("({} + {})", x.ocaml(cache), y.ocaml(cache)),
             Mul(x, y) => format!("({} * {})", x.ocaml(cache), y.ocaml(cache)),
             Sub(x, y) => format!("({} - {})", x.ocaml(cache), y.ocaml(cache)),
@@ -3328,6 +3363,7 @@ where
             Atom(PermutationVanishingPolynomial) => {
                 "permutation\\_vanishing\\_polynomial".to_string()
             }
+            Atom(Identity) => "x".to_string(),
             Add(x, y) => format!("({} + {})", x.latex(cache), y.latex(cache)),
             Mul(x, y) => format!("({} \\cdot {})", x.latex(cache), y.latex(cache)),
             Sub(x, y) => format!("({} - {})", x.latex(cache), y.latex(cache)),
@@ -3378,6 +3414,7 @@ where
                 "vanishes_on_zero_knowledge_and_previous_rows".to_string()
             }
             Atom(PermutationVanishingPolynomial) => "permutation_vanishing_polynomial".to_string(),
+            Atom(Identity) => "x".to_string(),
             Add(x, y) => format!("({} + {})", x.text(cache), y.text(cache)),
             Mul(x, y) => format!("({} * {})", x.text(cache), y.text(cache)),
             Sub(x, y) => format!("({} - {})", x.text(cache), y.text(cache)),
