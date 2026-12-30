@@ -4,7 +4,7 @@ description: 'Builds MIPS programs for testing'
 runs:
   using: "composite"
   steps:
-    - name: Fetch the open MIPS tests (sparse submodule checkout)
+    - name: Fetch the open MIPS tests (sparse checkout)
       shell: bash
       run: make setup-open-mips-tests
 

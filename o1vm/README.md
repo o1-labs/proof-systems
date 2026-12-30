@@ -96,8 +96,8 @@ _riscv32-gnu-toolchain/build/bin/riscv32-unknown-elf-as
 
 The MIPS test programs are the OpenMIPS test vectors from the Optimism
 repository (licensed LGPLv3, so they are not copied into this repository). They
-are reached through the `ethereum-optimism` submodule, of which only
-`cannon/mipsevm/open_mips_tests` is fetched:
+are fetched into `o1vm/ethereum-optimism`, a sparse checkout of only
+`cannon/mipsevm/open_mips_tests` at the commit pinned in the Makefile:
 
 ```shell
 make setup-open-mips-tests
