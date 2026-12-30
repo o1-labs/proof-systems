@@ -5,13 +5,10 @@ use core::fmt::Debug;
 
 use crate::{
     circuits::{
-        argument::ArgumentType,
         berkeley_columns::{BerkeleyChallenges, Column},
-        constraints::ConstraintSystem,
         expr::{Constants, PolishToken},
         gate::GateType,
         lookup::{lookups::LookupPattern, tables::combine_table},
-        polynomials::permutation,
         scalars::RandomOracles,
         wires::{COLUMNS, PERMUTS},
     },
@@ -24,7 +21,7 @@ use crate::{
 };
 use ark_ec::AffineRepr;
 use ark_ff::{Field, One, PrimeField, Zero};
-use ark_poly::{univariate::DensePolynomial, EvaluationDomain, Polynomial};
+use ark_poly::{univariate::DensePolynomial, EvaluationDomain};
 use mina_poseidon::{poseidon::ArithmeticSpongeParams, sponge::ScalarChallenge, FqSponge};
 use o1_utils::ExtendedDensePolynomial;
 use poly_commitment::{
@@ -410,60 +407,15 @@ where
 
         //~ 1. Compute the evaluation of $ft(\zeta)$.
         let ft_eval0 = {
-            let permutation_vanishing_polynomial =
-                index.permutation_vanishing_polynomial_m().evaluate(&zeta);
-            let zeta1m1 = zeta1 - G::ScalarField::one();
-
-            let mut alpha_powers =
-                all_alphas.get_alphas(ArgumentType::Permutation, permutation::CONSTRAINTS);
-            let alpha0 = alpha_powers
-                .next()
-                .expect("missing power of alpha for permutation");
-            let alpha1 = alpha_powers
-                .next()
-                .expect("missing power of alpha for permutation");
-            let alpha2 = alpha_powers
-                .next()
-                .expect("missing power of alpha for permutation");
-
-            let init = (evals.w[PERMUTS - 1].zeta + gamma)
-                * evals.z.zeta_omega
-                * alpha0
-                * permutation_vanishing_polynomial;
-            let mut ft_eval0 = evals
-                .w
-                .iter()
-                .zip(evals.s.iter())
-                .map(|(w, s)| (beta * s.zeta) + w.zeta + gamma)
-                .fold(init, |x, y| x * y);
-
-            ft_eval0 -= DensePolynomial::eval_polynomial(
+            let mut ft_eval0 = -DensePolynomial::eval_polynomial(
                 &public_evals[0],
                 powers_of_eval_points_for_chunks.zeta,
             );
 
-            ft_eval0 -= evals
-                .w
-                .iter()
-                .zip(index.shift.iter())
-                .map(|(w, s)| gamma + (beta * zeta * s) + w.zeta)
-                .fold(
-                    alpha0 * permutation_vanishing_polynomial * evals.z.zeta,
-                    |x, y| x * y,
-                );
-
-            let numerator = ((zeta1m1 * alpha1 * (zeta - index.w()))
-                + (zeta1m1 * alpha2 * (zeta - G::ScalarField::one())))
-                * (G::ScalarField::one() - evals.z.zeta);
-
-            let denominator = (zeta - index.w()) * (zeta - G::ScalarField::one());
-            let denominator = denominator.inverse().expect("negligible probability");
-
-            ft_eval0 += numerator * denominator;
-
             let constants = Constants {
                 endo_coefficient: index.endo,
                 mds: &G::sponge_params().mds,
+                permutation_shifts: index.shift.to_vec(),
                 zk_rows,
             };
             let challenges = BerkeleyChallenges {
@@ -861,7 +813,6 @@ where
     let OraclesResult {
         fq_sponge,
         oracles,
-        all_alphas,
         public_evals,
         powers_of_eval_points_for_chunks,
         polys,
@@ -895,28 +846,15 @@ where
     //~    unless a polynomial has its evaluation provided by the proof
     //~    in which case the evaluation should be used in place of the commitment.
     let f_comm = {
-        // the permutation is written manually (not using the expr framework)
-        let permutation_vanishing_polynomial = verifier_index
-            .permutation_vanishing_polynomial_m()
-            .evaluate(&oracles.zeta);
+        let mut commitments = vec![];
+        let mut scalars = vec![];
 
-        let alphas = all_alphas.get_alphas(ArgumentType::Permutation, permutation::CONSTRAINTS);
-
-        let mut commitments = vec![&verifier_index.sigma_comm[PERMUTS - 1]];
-        let mut scalars = vec![ConstraintSystem::<G::ScalarField>::perm_scalars(
-            &evals,
-            oracles.beta,
-            oracles.gamma,
-            alphas,
-            permutation_vanishing_polynomial,
-        )];
-
-        // other gates are implemented using the expression framework
         {
             // TODO: Reuse constants and challenges from oracles function
             let constants = Constants {
                 endo_coefficient: verifier_index.endo,
                 mds: &G::sponge_params().mds,
+                permutation_shifts: verifier_index.shift.to_vec(),
                 zk_rows,
             };
             let challenges = BerkeleyChallenges {
