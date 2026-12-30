@@ -1,6 +1,6 @@
 //! An argument is simply a number of constraints,
 //! which we want to enforce on all points of the domain.
-//! Both the permutation and the plookup arguments fit this type.
+//! Both the permutation and the lookup arguments fit this type.
 //! Gates can be seen as filtered arguments,
 //! which apply only in some points (rows) of the domain.
 //! For more info, read book/src/kimchi/arguments.md

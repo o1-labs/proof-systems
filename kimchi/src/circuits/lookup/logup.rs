@@ -47,6 +47,24 @@ where
     })
 }
 
+//~ The lookup argument is [LogUp](https://eprint.iacr.org/2022/1530.pdf). It proves
+//~ that every lookup is in the table by checking, at the challenge $\beta$, that
+//~
+//~ $$\sum_i \frac{1}{\beta + f_i} = \sum_i \frac{m_i}{\beta + t_i}$$
+//~
+//~ where $f$ are the lookups, $t$ is the table and $m_i$ is the number of times that
+//~ $t_i$ is looked up. The multiplicities $m$ must be committed to before $\beta$ is
+//~ sampled.
+//~
+//~ The aggregation is the running sum of the differences between the two sides on each
+//~ row. For a row whose lookups have reciprocals that add up to $N / D$, with $N = 0$ and
+//~ $D = 1$ on rows without lookups, it is constrained by
+//~
+//~ $$((z(\omega x) - z(x)) (\beta + t(x)) + m(x)) D - N (\beta + t(x)) = 0$$
+//~
+//~ where $z$ is the aggregation, which must be 0 on the first and last of its rows. The
+//~ last is the row before the zero-knowledge rows.
+
 /// The constraint on each step of the aggregation, with denominators cleared:
 ///
 /// `aggreg(xw) - aggreg(x) = sum_i 1 / (beta + lookup_i) - multiplicity / (beta + table)`
