@@ -668,8 +668,7 @@ where
             //~~ * Compute the lookup aggregation polynomial.
             let joint_lookup_table_d8 = lookup_context.joint_lookup_table_d8.as_ref().unwrap();
 
-            let aggreg = lookup::constraints::aggregation::<_, G::ScalarField>(
-                lookup_context.dummy_lookup_value.unwrap(),
+            let aggreg = lookup::logup::aggregation(
                 joint_lookup_table_d8,
                 index.cs.domain.d1,
                 &index.cs.gates,
@@ -677,12 +676,11 @@ where
                 &lookup_context.joint_combiner.unwrap(),
                 &lookup_context.table_id_combiner.unwrap(),
                 beta,
-                gamma,
-                lookup_context.sorted.as_ref().unwrap(),
+                lookup_context.multiplicity.as_ref().unwrap(),
                 rng,
                 &lcs.configuration.lookup_info,
                 index.cs.zk_rows as usize,
-            )?;
+            );
 
             //~~ * Commit to the aggregation polynomial.
             let aggreg_comm = index
@@ -917,7 +915,7 @@ where
             // lookup
             {
                 if let Some(lcs) = lookup_constraint_system {
-                    let constraints = lookup::constraints::constraints(
+                    let constraints = lookup::logup::constraints(
                         &lcs.configuration,
                         Some(&index.cs.feature_flags),
                     );

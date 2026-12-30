@@ -181,7 +181,7 @@ pub fn constraints_expr<F: PrimeField>(
             let lookup_configuration =
                 LookupConfiguration::new(LookupInfo::create(feature_flags.lookup_features));
             let constraints =
-                lookup::constraints::constraints(&lookup_configuration, Some(feature_flags));
+                lookup::logup::constraints(&lookup_configuration, Some(feature_flags));
 
             // note: the number of constraints depends on the lookup configuration,
             // specifically the presence of runtime tables.
@@ -207,7 +207,7 @@ pub fn constraints_expr<F: PrimeField>(
             joint_lookup_used: true,
         };
         let lookup_configuration = LookupConfiguration::new(LookupInfo::create(all_features));
-        let constraints = lookup::constraints::constraints(&lookup_configuration, None);
+        let constraints = lookup::logup::constraints(&lookup_configuration, None);
 
         // note: the number of constraints depends on the lookup configuration,
         // specifically the presence of runtime tables.
