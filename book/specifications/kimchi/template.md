@@ -77,26 +77,19 @@ circuit. For example, the XOR lookup table:
 | 1   | 1   | 0   |
 | 0   | 0   | 0   |
 
-**Lookup selectors**. A lookup selector is used to perform a number of queries
-in different lookup tables. Any gate can advertise its use of a lookup selector
-(so a lookup selector can be associated to several gates), and on which rows
-they want to use them (current and/or next). In cases where a gate need to use
-lookups in its current row only, and is the only one performing a specific
-combination of queries, then its gate selector can be used in place of a lookup
-selector. As with gates, lookup selectors (including gates used as lookup
-selectors) are mutually exclusives (only one can be used on a given row).
+**Lookup patterns**. A lookup pattern is a number of queries in different lookup
+tables. Any gate can advertise its use of a lookup pattern (so a lookup pattern
+can be associated to several gates), and on which rows it wants to use it
+(current and/or next). Lookup patterns have no selectors of their own: the
+selectors of the gates that use a pattern determine the rows it applies to. As
+with gates, lookup patterns are mutually exclusive (only one can be used on a
+given row).
 
-For example, suppose we have two lookup selectors:
-
-| row | ChaChaQuery | ChaChaFinalQuery |
-| :-: | :---------: | :--------------: |
-|  0  |      0      |        0         |
-|  1  |      1      |        0         |
-
-Where each applies 4 queries. A query is a table describing which lookup table
-it queries, and the linear combination of the witness to use in the query. For
-example, the following table describes a query into the XOR table made out of
-linear combinations of registers (checking that $r_0 \oplus r_2 = 2 \cdot r_1$):
+For example, the `Xor16` gate uses a pattern that applies 4 queries on its
+current row. A query is a table describing which lookup table it queries, and
+the linear combination of the witness to use in the query. For example, the
+following table describes a query into the XOR table made out of linear
+combinations of registers (checking that $r_0 \oplus r_2 = 2 \cdot r_1$):
 
 | table_id |   l   |   r   |   o   |
 | :------: | :---: | :---: | :---: |
@@ -251,7 +244,7 @@ Please refer to the [lookup RFC](../kimchi/lookup.md) for an overview of the
 lookup feature.
 
 In this section, we describe the tables kimchi supports, as well as the
-different lookup selectors (and their associated queries)
+different lookup patterns (and their associated queries)
 
 #### The Lookup Tables
 
@@ -274,9 +267,31 @@ Another type of lookup tables has been suggested in the
 
 {sections.runtime_tables}
 
-#### The Lookup Selectors
+#### The Lookup Patterns
 
-**XorSelector**. Performs 4 queries to the XOR lookup table.
+Each lookup pattern applies on the rows, relative to the gates that use it,
+given by the following table:
+
+| pattern           | current row of                        | next row of       |
+| :---------------- | :------------------------------------ | :---------------- |
+| `Xor`             | `Xor16`                               |                   |
+| `Lookup`          | `Lookup`                              |                   |
+| `RangeCheck`      | `RangeCheck0`, `RangeCheck1`, `Rot64` | `RangeCheck1`     |
+| `ForeignFieldMul` | `ForeignFieldMul`                     | `ForeignFieldMul` |
+
+The selector of a pattern is the sum of the selectors of the gates that use it.
+A gate's selector is usually set on its current row. The selectors of
+`RangeCheck1` and `ForeignFieldMul`, which use a pattern on both of their rows,
+are set on their next row instead, so that they can be read from both rows: at
+$\zeta\omega$ from the current row, and at $\zeta$ from the next row.
+
+For example, the selector of the `RangeCheck` pattern is
+
+```text
+RangeCheck0(x) + RangeCheck1(ωx) + RangeCheck1(x) + Rot64(x)
+```
+
+**`Xor`**. Performs 4 queries to the XOR lookup table.
 
 |   l   |   r   |   o    | -   |   l   |   r   |   o    | -   |   l   |   r   |   o    | -   |   l   |   r    |   o    |
 | :---: | :---: | :----: | --- | :---: | :---: | :----: | --- | :---: | :---: | :----: | --- | :---: | :----: | :----: |
@@ -428,13 +443,13 @@ The compilation steps to create the common index are as follow:
 
 If lookup is used, the following values are added to the common index:
 
-**`LookupSelectors`**. The list of lookup selectors used. In practice, this
-tells you which lookup tables are used.
+**`LookupPatterns`**. The list of lookup patterns used. In practice, this tells
+you which lookup tables are used.
 
 **`TableIds`**. This is a list of table ids used by the Lookup gate.
 
 **`MaxJointSize`**. This is the maximum number of columns appearing in the
-lookup tables used by the lookup selectors. For example, the XOR lookup has 3
+lookup tables used by the lookup patterns. For example, the XOR lookup has 3
 columns.
 
 To create the index, follow these steps:
