@@ -78,6 +78,7 @@ impl<const FULL_ROUNDS: usize, Fr: PrimeField> FrSponge<Fr>
             lookup_aggregation,
             lookup_table,
             lookup_sorted,
+            lookup_multiplicity,
             runtime_lookup_table,
             runtime_lookup_table_selector,
         } = e;
@@ -128,6 +129,9 @@ impl<const FULL_ROUNDS: usize, Fr: PrimeField> FrSponge<Fr>
             if let Some(lookup_sorted) = lookup_sorted.as_ref() {
                 points.push(lookup_sorted)
             }
+        }
+        if let Some(lookup_multiplicity) = lookup_multiplicity.as_ref() {
+            points.push(lookup_multiplicity)
         }
         if let Some(runtime_lookup_table) = runtime_lookup_table.as_ref() {
             points.push(runtime_lookup_table)

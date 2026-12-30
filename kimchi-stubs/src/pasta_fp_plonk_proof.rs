@@ -1060,6 +1060,7 @@ pub fn caml_pasta_fp_plonk_proof_dummy() -> CamlProofWithPublic<CamlGVesta, Caml
         lookup_aggregation: None,
         lookup_table: None,
         lookup_sorted: array::from_fn(|_| None),
+        lookup_multiplicity: None,
         runtime_lookup_table: None,
         runtime_lookup_table_selector: None,
     };

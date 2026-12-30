@@ -98,6 +98,7 @@ macro_rules! impl_proof {
                 pub lookup_aggregation: Option<NapiPointEvaluations>,
                 pub lookup_table: Option<NapiPointEvaluations>,
                 pub lookup_sorted: NapiVector<Option<NapiPointEvaluations>>,
+                pub lookup_multiplicity: Option<NapiPointEvaluations>,
                 pub runtime_lookup_table: Option<NapiPointEvaluations>,
                 pub runtime_lookup_table_selector: Option<NapiPointEvaluations>,
             }
@@ -195,6 +196,7 @@ macro_rules! impl_proof {
                     lookup_aggregation: x.lookup_aggregation.map([<point_evals_from_napi_ $field_name:snake>]),
                     lookup_table: x.lookup_table.map([<point_evals_from_napi_ $field_name:snake>]),
                     lookup_sorted,
+                    lookup_multiplicity: x.lookup_multiplicity.map([<point_evals_from_napi_ $field_name:snake>]),
                     runtime_lookup_table: x.runtime_lookup_table.map([<point_evals_from_napi_ $field_name:snake>]),
                     runtime_lookup_table_selector: x.runtime_lookup_table_selector.map([<point_evals_from_napi_ $field_name:snake>]),
                 })
@@ -235,6 +237,7 @@ macro_rules! impl_proof {
                             .iter()
                             .map(|v| v.as_ref().map([<point_evals_into_napi_ $field_name:snake>]))
                             .collect(),
+                        lookup_multiplicity: x.lookup_multiplicity.as_ref().map([<point_evals_into_napi_ $field_name:snake>]),
                         runtime_lookup_table: x.runtime_lookup_table.as_ref().map([<point_evals_into_napi_ $field_name:snake>]),
                         runtime_lookup_table_selector: x.runtime_lookup_table_selector.as_ref().map([<point_evals_into_napi_ $field_name:snake>]),
                     }
@@ -248,6 +251,8 @@ macro_rules! impl_proof {
                 #[napi(skip)]
                 pub sorted: NapiVector<$NapiPolyComm>,
                 #[napi(skip)]
+                pub multiplicity: $NapiPolyComm,
+                #[napi(skip)]
                 pub aggreg: $NapiPolyComm,
                 #[napi(skip)]
                 pub runtime: Option<$NapiPolyComm>,
@@ -260,14 +265,20 @@ macro_rules! impl_proof {
                 #[napi(constructor)]
                 pub fn new(
                     sorted: NapiVector<$NapiPolyComm>,
+                    multiplicity: $NapiPolyComm,
                     aggreg: $NapiPolyComm,
                     runtime: Option<$NapiPolyComm>) -> Self {
-                    NapiLookupCommitments { sorted, aggreg, runtime }
+                    NapiLookupCommitments { sorted, multiplicity, aggreg, runtime }
                 }
 
                 #[napi(getter)]
                 pub fn sorted(&self) -> NapiVector<$NapiPolyComm> {
                     self.sorted.clone()
+                }
+
+                #[napi(getter)]
+                pub fn multiplicity(&self) -> $NapiPolyComm {
+                    self.multiplicity.clone()
                 }
 
                 #[napi(getter)]
@@ -285,6 +296,11 @@ macro_rules! impl_proof {
                     self.sorted = s
                 }
 
+                #[napi(setter, js_name="set_multiplicity")]
+                pub fn set_multiplicity(&mut self, m: $NapiPolyComm) {
+                    self.multiplicity = m
+                }
+
                 #[napi(setter, js_name="set_aggreg")]
                 pub fn set_aggreg(&mut self, a: $NapiPolyComm) {
                     self.aggreg = a
@@ -300,6 +316,7 @@ macro_rules! impl_proof {
                 fn from(x: LookupCommitments<$G>) -> Self {
                     NapiLookupCommitments {
                         sorted: x.sorted.into_iter().map(Into::into).collect(),
+                        multiplicity: x.multiplicity.into(),
                         aggreg: x.aggreg.into(),
                         runtime: x.runtime.map(Into::into)
                     }
@@ -310,6 +327,7 @@ macro_rules! impl_proof {
                 fn from(x: NapiLookupCommitments) -> Self {
                     LookupCommitments {
                         sorted: x.sorted.into_iter().map(Into::into).collect(),
+                        multiplicity: x.multiplicity.into(),
                         aggreg: x.aggreg.into(),
                         runtime: x.runtime.map(Into::into)
                     }
@@ -921,6 +939,7 @@ macro_rules! impl_proof {
                     lookup_aggregation: None,
                     lookup_table: None,
                     lookup_sorted: array::from_fn(|_| None),
+                    lookup_multiplicity: None,
                     runtime_lookup_table: None,
                     runtime_lookup_table_selector: None,
                     public: None,

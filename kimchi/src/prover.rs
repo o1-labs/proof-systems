@@ -101,6 +101,12 @@ where
     sorted_comms: Option<Vec<BlindedCommitment<G>>>,
     sorted8: Option<Vec<Evaluations<F, D<F>>>>,
 
+    /// The multiplicity polynomial in different forms
+    multiplicity: Option<Evaluations<F, D<F>>>,
+    multiplicity_coeffs: Option<DensePolynomial<F>>,
+    multiplicity_comm: Option<BlindedCommitment<G>>,
+    multiplicity8: Option<Evaluations<F, D<F>>>,
+
     /// The aggregation polynomial in different forms
     aggreg_coeffs: Option<DensePolynomial<F>>,
     aggreg_comm: Option<BlindedCommitment<G>>,
@@ -113,6 +119,8 @@ where
     pub lookup_table_eval: Option<PointEvaluations<Vec<F>>>,
     /// evaluation of lookup sorted polynomials
     pub lookup_sorted_eval: [Option<PointEvaluations<Vec<F>>>; 5],
+    /// evaluation of the lookup multiplicity polynomial
+    pub lookup_multiplicity_eval: Option<PointEvaluations<Vec<F>>>,
     /// evaluation of runtime lookup table polynomial
     pub runtime_lookup_table_eval: Option<PointEvaluations<Vec<F>>>,
 
@@ -603,6 +611,43 @@ where
                 .map(|v| v.evaluate_over_domain_by_ref(index.cs.domain.d8))
                 .collect();
 
+            //~~ * Compute the number of times that each row of the lookup table is looked up.
+            let multiplicity = lookup::logup::multiplicities(
+                &joint_lookup_table_d8,
+                index.cs.domain.d1,
+                &index.cs.gates,
+                &witness,
+                &joint_combiner,
+                &table_id_combiner,
+                &lcs.configuration.lookup_info,
+                index.cs.zk_rows as usize,
+            )?;
+
+            //~~ * Randomize the last `EVALS` rows of the multiplicity polynomial
+            //~~   in order to add zero-knowledge to the protocol.
+            let multiplicity = lookup::constraints::zk_patch(
+                multiplicity,
+                index.cs.domain.d1,
+                index.cs.zk_rows as usize,
+                rng,
+            );
+
+            //~~ * Commit to the multiplicity polynomial.
+            let multiplicity_comm =
+                index
+                    .srs
+                    .commit_evaluations(index.cs.domain.d1, &multiplicity, rng);
+
+            //~~ * Absorb the commitment to the multiplicity polynomial with the Fq-Sponge.
+            absorb_commitment(&mut fq_sponge, &multiplicity_comm.commitment);
+
+            let multiplicity_coeffs = multiplicity.interpolate_by_ref();
+            let multiplicity8 = multiplicity_coeffs.evaluate_over_domain_by_ref(index.cs.domain.d8);
+
+            lookup_context.multiplicity = Some(multiplicity);
+            lookup_context.multiplicity_coeffs = Some(multiplicity_coeffs);
+            lookup_context.multiplicity_comm = Some(multiplicity_comm);
+            lookup_context.multiplicity8 = Some(multiplicity8);
             lookup_context.joint_combiner = Some(joint_combiner);
             lookup_context.sorted = Some(sorted);
             lookup_context.sorted_coeffs = Some(sorted_coeffs);
@@ -696,6 +741,7 @@ where
             Some(LookupEnvironment {
                 aggreg: lookup_context.aggreg8.as_ref().unwrap(),
                 sorted: lookup_context.sorted8.as_ref().unwrap(),
+                multiplicity: lookup_context.multiplicity8.as_ref().unwrap(),
                 table: joint_lookup_table_d8,
                 runtime_selector: lcs.runtime_selector.as_ref(),
                 runtime_table: lookup_context.runtime_table_d8.as_ref(),
@@ -952,6 +998,13 @@ where
                 .map(|c| c.to_chunked_polynomial(num_chunks, index.max_poly_size))
                 .collect::<Vec<_>>();
 
+            //~~ * the multiplicity polynomial
+            let multiplicity = lookup_context
+                .multiplicity_coeffs
+                .as_ref()
+                .unwrap()
+                .to_chunked_polynomial(num_chunks, index.max_poly_size);
+
             //~~ * the table polynonial
             let joint_table = lookup_context.joint_lookup_table.as_ref().unwrap();
             let joint_table = joint_table.to_chunked_polynomial(num_chunks, index.max_poly_size);
@@ -974,6 +1027,10 @@ where
                 } else {
                     None
                 }
+            });
+            lookup_context.lookup_multiplicity_eval = Some(PointEvaluations {
+                zeta: multiplicity.evaluate_chunks(zeta),
+                zeta_omega: multiplicity.evaluate_chunks(zeta_omega),
             });
             lookup_context.runtime_lookup_table_eval =
                 lookup_context.runtime_table.as_ref().map(|runtime_table| {
@@ -1059,6 +1116,7 @@ where
             lookup_aggregation: lookup_context.lookup_aggregation_eval.take(),
             lookup_table: lookup_context.lookup_table_eval.take(),
             lookup_sorted: array::from_fn(|i| lookup_context.lookup_sorted_eval[i].take()),
+            lookup_multiplicity: lookup_context.lookup_multiplicity_eval.take(),
             runtime_lookup_table: lookup_context.runtime_lookup_table_eval.take(),
             generic_selector: chunked_evals_for_selector(&column_evaluations.generic_selector4),
             poseidon_selector: chunked_evals_for_selector(&column_evaluations.poseidon_selector8),
@@ -1144,6 +1202,7 @@ where
                 drop(lagrange);
                 lookup_context.joint_lookup_table_d8 = None;
                 lookup_context.sorted8 = None;
+                lookup_context.multiplicity8 = None;
                 lookup_context.aggreg8 = None;
 
                 // see https://o1-labs.github.io/proof-systems/kimchi/maller_15.html#the-prover-side
@@ -1357,6 +1416,14 @@ where
                 polynomials.push((coefficients_form(poly), comm.blinders.clone()));
             }
 
+            //~~ * add the lookup multiplicity polynomial
+            let multiplicity_poly = lookup_context.multiplicity_coeffs.as_ref().unwrap();
+            let multiplicity_comm = lookup_context.multiplicity_comm.as_ref().unwrap();
+            polynomials.push((
+                coefficients_form(multiplicity_poly),
+                multiplicity_comm.blinders.clone(),
+            ));
+
             //~~ * add the lookup aggreg polynomial
             let aggreg_poly = lookup_context.aggreg_coeffs.as_ref().unwrap();
             let aggreg_comm = lookup_context.aggreg_comm.as_ref().unwrap();
@@ -1443,8 +1510,10 @@ where
         let lookup = lookup_context
             .aggreg_comm
             .zip(lookup_context.sorted_comms)
-            .map(|(a, s)| LookupCommitments {
+            .zip(lookup_context.multiplicity_comm)
+            .map(|((a, s), m)| LookupCommitments {
                 aggreg: a.commitment,
+                multiplicity: m.commitment,
                 sorted: s.iter().map(|c| c.commitment.clone()).collect(),
                 runtime: lookup_context.runtime_table_comm.map(|x| x.commitment),
             });
@@ -1531,6 +1600,7 @@ pub mod caml {
     #[derive(Clone, ocaml::IntoValue, ocaml::FromValue, ocaml_gen::Struct)]
     pub struct CamlLookupCommitments<CamlG> {
         pub sorted: Vec<CamlPolyComm<CamlG>>,
+        pub multiplicity: CamlPolyComm<CamlG>,
         pub aggreg: CamlPolyComm<CamlG>,
         pub runtime: Option<CamlPolyComm<CamlG>>,
     }
@@ -1591,12 +1661,14 @@ pub mod caml {
             LookupCommitments {
                 aggreg,
                 sorted,
+                multiplicity,
                 runtime,
             }: LookupCommitments<G>,
         ) -> Self {
             Self {
                 aggreg: aggreg.into(),
                 sorted: sorted.into_iter().map(Into::into).collect(),
+                multiplicity: multiplicity.into(),
                 runtime: runtime.map(Into::into),
             }
         }
@@ -1611,12 +1683,14 @@ pub mod caml {
             CamlLookupCommitments {
                 aggreg,
                 sorted,
+                multiplicity,
                 runtime,
             }: CamlLookupCommitments<CamlG>,
         ) -> LookupCommitments<G> {
             LookupCommitments {
                 aggreg: aggreg.into(),
                 sorted: sorted.into_iter().map(Into::into).collect(),
+                multiplicity: multiplicity.into(),
                 runtime: runtime.map(Into::into),
             }
         }

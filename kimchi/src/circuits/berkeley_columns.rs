@@ -118,6 +118,7 @@ pub enum Column {
     Witness(usize),
     Z,
     LookupSorted(usize),
+    LookupMultiplicity,
     LookupAggreg,
     LookupTable,
     LookupRuntimeSelector,
@@ -143,6 +144,7 @@ impl FormattedOutput for Column {
             Column::Witness(i) => format!("w_{{{i}}}"),
             Column::Z => "Z".to_string(),
             Column::LookupSorted(i) => format!("s_{{{i}}}"),
+            Column::LookupMultiplicity => "m".to_string(),
             Column::LookupAggreg => "a".to_string(),
             Column::LookupTable => "t".to_string(),
             Column::LookupRuntimeSelector => "rts".to_string(),
@@ -160,6 +162,7 @@ impl FormattedOutput for Column {
             Column::Witness(i) => format!("w[{i}]"),
             Column::Z => "Z".to_string(),
             Column::LookupSorted(i) => format!("s[{i}]"),
+            Column::LookupMultiplicity => "m".to_string(),
             Column::LookupAggreg => "a".to_string(),
             Column::LookupTable => "t".to_string(),
             Column::LookupRuntimeSelector => "rts".to_string(),
@@ -181,6 +184,9 @@ impl<F: Copy> ColumnEvaluations<F> for ProofEvaluations<PointEvaluations<F>> {
             Witness(i) => Ok(self.w[i]),
             Z => Ok(self.z),
             LookupSorted(i) => self.lookup_sorted[i].ok_or(ExprError::MissingIndexEvaluation(col)),
+            LookupMultiplicity => self
+                .lookup_multiplicity
+                .ok_or(ExprError::MissingIndexEvaluation(col)),
             LookupAggreg => self
                 .lookup_aggregation
                 .ok_or(ExprError::MissingIndexEvaluation(col)),
@@ -240,6 +246,7 @@ impl<'a, F: FftField> ColumnEnvironment<'a, F, BerkeleyChallengeTerm, BerkeleyCh
             Coefficient(i) => Some(&self.coefficient[*i]),
             Z => Some(self.z),
             LookupSorted(i) => lookup.map(|l| &l.sorted[*i]),
+            LookupMultiplicity => lookup.map(|l| l.multiplicity),
             LookupAggreg => lookup.map(|l| l.aggreg),
             LookupTable => lookup.map(|l| l.table),
             LookupRuntimeSelector => lookup.and_then(|l| l.runtime_selector),
@@ -296,6 +303,8 @@ impl<'a, F: FftField> ColumnEnvironment<'a, F, BerkeleyChallengeTerm, BerkeleyCh
 pub struct LookupEnvironment<'a, F: FftField> {
     /// The sorted lookup table polynomials.
     pub sorted: &'a Vec<Evaluations<F, D<F>>>,
+    /// The number of times that each row of the lookup table is looked up.
+    pub multiplicity: &'a Evaluations<F, D<F>>,
     /// The lookup aggregation polynomials.
     pub aggreg: &'a Evaluations<F, D<F>>,
     /// The evaluations of the combined lookup table polynomial.

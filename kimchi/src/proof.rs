@@ -98,6 +98,8 @@ pub struct ProofEvaluations<Evals> {
     pub lookup_table: Option<Evals>,
     /// evaluation of lookup sorted polynomials
     pub lookup_sorted: [Option<Evals>; 5],
+    /// evaluation of the lookup multiplicity polynomial
+    pub lookup_multiplicity: Option<Evals>,
     /// evaluation of runtime lookup table polynomial
     pub runtime_lookup_table: Option<Evals>,
 
@@ -113,6 +115,8 @@ pub struct ProofEvaluations<Evals> {
 pub struct LookupCommitments<G: AffineRepr> {
     /// Commitments to the sorted lookup table polynomial (may have chunks)
     pub sorted: Vec<PolyComm<G>>,
+    /// Commitment to the lookup multiplicity polynomial
+    pub multiplicity: PolyComm<G>,
     /// Commitment to the lookup aggregation polynomial
     pub aggreg: PolyComm<G>,
     /// Optional commitment to concatenated runtime tables
@@ -277,6 +281,7 @@ impl<Eval> ProofEvaluations<Eval> {
             lookup_aggregation,
             lookup_table,
             lookup_sorted,
+            lookup_multiplicity,
             runtime_lookup_table,
             runtime_lookup_table_selector,
         } = self;
@@ -302,6 +307,7 @@ impl<Eval> ProofEvaluations<Eval> {
             lookup_aggregation: lookup_aggregation.map(f),
             lookup_table: lookup_table.map(f),
             lookup_sorted: lookup_sorted.map(|x| x.map(f)),
+            lookup_multiplicity: lookup_multiplicity.map(f),
             runtime_lookup_table: runtime_lookup_table.map(f),
             runtime_lookup_table_selector: runtime_lookup_table_selector.map(f),
         }
@@ -330,6 +336,7 @@ impl<Eval> ProofEvaluations<Eval> {
             lookup_aggregation,
             lookup_table,
             lookup_sorted,
+            lookup_multiplicity,
             runtime_lookup_table,
             runtime_lookup_table_selector,
         } = self;
@@ -387,6 +394,7 @@ impl<Eval> ProofEvaluations<Eval> {
             lookup_aggregation: lookup_aggregation.as_ref().map(f),
             lookup_table: lookup_table.as_ref().map(f),
             lookup_sorted: array::from_fn(|i| lookup_sorted[i].as_ref().map(f)),
+            lookup_multiplicity: lookup_multiplicity.as_ref().map(f),
             runtime_lookup_table: runtime_lookup_table.as_ref().map(f),
             runtime_lookup_table_selector: runtime_lookup_table_selector.as_ref().map(f),
         }
@@ -505,6 +513,7 @@ impl<F: Zero + Copy> ProofEvaluations<PointEvaluations<F>> {
             lookup_aggregation: None,
             lookup_table: None,
             lookup_sorted: array::from_fn(|_| None),
+            lookup_multiplicity: None,
             runtime_lookup_table: None,
             runtime_lookup_table_selector: None,
         }
@@ -526,6 +535,7 @@ impl<F> ProofEvaluations<F> {
             Column::Witness(i) => Some(&self.w[i]),
             Column::Z => Some(&self.z),
             Column::LookupSorted(i) => self.lookup_sorted[i].as_ref(),
+            Column::LookupMultiplicity => self.lookup_multiplicity.as_ref(),
             Column::LookupAggreg => self.lookup_aggregation.as_ref(),
             Column::LookupTable => self.lookup_table.as_ref(),
             Column::LookupRuntimeSelector => self.runtime_lookup_table_selector.as_ref(),
@@ -668,6 +678,7 @@ pub mod caml {
         pub lookup_aggregation: Option<PointEvaluations<Vec<CamlF>>>,
         pub lookup_table: Option<PointEvaluations<Vec<CamlF>>>,
         pub lookup_sorted: Vec<Option<PointEvaluations<Vec<CamlF>>>>,
+        pub lookup_multiplicity: Option<PointEvaluations<Vec<CamlF>>>,
         pub runtime_lookup_table: Option<PointEvaluations<Vec<CamlF>>>,
 
         pub runtime_lookup_table_selector: Option<PointEvaluations<Vec<CamlF>>>,
@@ -868,6 +879,9 @@ pub mod caml {
                         })
                     })
                     .collect::<Vec<_>>(),
+                lookup_multiplicity: pe
+                    .lookup_multiplicity
+                    .map(|x| x.map(&|x| x.into_iter().map(Into::into).collect())),
                 runtime_lookup_table: pe
                     .runtime_lookup_table
                     .map(|x| x.map(&|x| x.into_iter().map(Into::into).collect())),
@@ -1028,6 +1042,9 @@ pub mod caml {
                             .map(|x| x.clone().map(&|x| x.into_iter().map(Into::into).collect()))
                     })
                 },
+                lookup_multiplicity: cpe
+                    .lookup_multiplicity
+                    .map(|x| x.map(&|x| x.into_iter().map(Into::into).collect())),
                 runtime_lookup_table: cpe
                     .runtime_lookup_table
                     .map(|x| x.map(&|x| x.iter().map(|x| x.clone().into()).collect())),

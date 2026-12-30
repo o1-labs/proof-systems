@@ -232,6 +232,7 @@ pub fn caml_pasta_fq_plonk_proof_dummy() -> CamlProofWithPublic<CamlGPallas, Cam
         lookup_aggregation: None,
         lookup_table: None,
         lookup_sorted: array::from_fn(|_| None),
+        lookup_multiplicity: None,
         runtime_lookup_table: None,
         runtime_lookup_table_selector: None,
     };

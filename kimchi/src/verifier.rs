@@ -69,6 +69,7 @@ impl<
             Permutation(i) => Some(&self.verifier_index.sigma_comm[i]),
             Z => Some(&self.proof.commitments.z_comm),
             LookupSorted(i) => Some(&self.proof.commitments.lookup.as_ref()?.sorted[i]),
+            LookupMultiplicity => Some(&self.proof.commitments.lookup.as_ref()?.multiplicity),
             LookupAggreg => Some(&self.proof.commitments.lookup.as_ref()?.aggreg),
             LookupTable => None,
             LookupRuntimeSelector => Some(
@@ -220,6 +221,9 @@ where
             for com in &lookup_commits.sorted {
                 absorb_commitment(&mut fq_sponge, com);
             }
+
+            //~~ * absorb the commitment to the multiplicity polynomial.
+            absorb_commitment(&mut fq_sponge, &lookup_commits.multiplicity);
         }
 
         // --- PlonK - Round 2
@@ -509,7 +513,11 @@ where
                     .map(|li| {
                         (0..li.lookup_info.max_per_row + 1)
                             .map(Column::LookupSorted)
-                            .chain([Column::LookupAggreg, Column::LookupTable])
+                            .chain([
+                                Column::LookupMultiplicity,
+                                Column::LookupAggreg,
+                                Column::LookupTable,
+                            ])
                             .chain(
                                 li.runtime_tables_selector
                                     .as_ref()
@@ -602,6 +610,7 @@ where
         lookup_aggregation,
         lookup_table,
         lookup_sorted,
+        lookup_multiplicity,
         runtime_lookup_table,
         runtime_lookup_table_selector,
     } = &proof.evals;
@@ -644,6 +653,9 @@ where
         check_eval_len(sorted, "lookup sorted")?
     }
 
+    if let Some(lookup_multiplicity) = lookup_multiplicity {
+        check_eval_len(lookup_multiplicity, "lookup multiplicity")?;
+    }
     if let Some(lookup_aggregation) = lookup_aggregation {
         check_eval_len(lookup_aggregation, "lookup aggregation")?;
     }
@@ -962,8 +974,8 @@ where
                 // add evaluations of sorted polynomials
                 (0..li.lookup_info.max_per_row + 1)
                     .map(Column::LookupSorted)
-                    // add evaluations of the aggreg polynomial
-                    .chain([Column::LookupAggreg])
+                    // add evaluations of the multiplicity and aggreg polynomials
+                    .chain([Column::LookupMultiplicity, Column::LookupAggreg])
             })
             .into_iter()
             .flatten(),

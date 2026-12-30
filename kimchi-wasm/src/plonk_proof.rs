@@ -119,6 +119,8 @@ macro_rules! impl_proof {
                 #[wasm_bindgen(skip)]
                 pub sorted: WasmVector<$WasmPolyComm>,
                 #[wasm_bindgen(skip)]
+                pub multiplicity: $WasmPolyComm,
+                #[wasm_bindgen(skip)]
                 pub aggreg: $WasmPolyComm,
                 #[wasm_bindgen(skip)]
                 pub runtime: Option<$WasmPolyComm>,
@@ -131,14 +133,20 @@ macro_rules! impl_proof {
                 #[wasm_bindgen(constructor)]
                 pub fn new(
                     sorted: WasmVector<$WasmPolyComm>,
+                    multiplicity: $WasmPolyComm,
                     aggreg: $WasmPolyComm,
                     runtime: Option<$WasmPolyComm>) -> Self {
-                    WasmLookupCommitments { sorted, aggreg, runtime }
+                    WasmLookupCommitments { sorted, multiplicity, aggreg, runtime }
                 }
 
                 #[wasm_bindgen(getter)]
                 pub fn sorted(&self) -> WasmVector<$WasmPolyComm> {
                     self.sorted.clone()
+                }
+
+                #[wasm_bindgen(getter)]
+                pub fn multiplicity(&self) -> $WasmPolyComm {
+                    self.multiplicity.clone()
                 }
 
                 #[wasm_bindgen(getter)]
@@ -157,6 +165,11 @@ macro_rules! impl_proof {
                 }
 
                 #[wasm_bindgen(setter)]
+                pub fn set_multiplicity(&mut self, m: $WasmPolyComm) {
+                    self.multiplicity = m
+                }
+
+                #[wasm_bindgen(setter)]
                 pub fn set_aggreg(&mut self, a: $WasmPolyComm) {
                     self.aggreg = a
                 }
@@ -172,6 +185,7 @@ macro_rules! impl_proof {
                 fn from(x: &LookupCommitments<$G>) -> Self {
                     WasmLookupCommitments {
                         sorted: x.sorted.iter().map(Into::into).collect(),
+                        multiplicity: x.multiplicity.clone().into(),
                         aggreg: x.aggreg.clone().into(),
                         runtime: x.runtime.clone().map(Into::into)
                     }
@@ -182,6 +196,7 @@ macro_rules! impl_proof {
                 fn from(x: LookupCommitments<$G>) -> Self {
                     WasmLookupCommitments {
                         sorted: x.sorted.into_iter().map(Into::into).collect(),
+                        multiplicity: x.multiplicity.into(),
                         aggreg: x.aggreg.into(),
                         runtime: x.runtime.map(Into::into)
                     }
@@ -192,6 +207,7 @@ macro_rules! impl_proof {
                 fn from(x: &WasmLookupCommitments) -> Self {
                     LookupCommitments {
                         sorted: x.sorted.iter().map(Into::into).collect(),
+                        multiplicity: x.multiplicity.clone().into(),
                         aggreg: x.aggreg.clone().into(),
                         runtime: x.runtime.clone().map(Into::into)
                     }
@@ -202,6 +218,7 @@ macro_rules! impl_proof {
                 fn from(x: WasmLookupCommitments) -> Self {
                     LookupCommitments {
                         sorted: x.sorted.into_iter().map(Into::into).collect(),
+                        multiplicity: x.multiplicity.into(),
                         aggreg: x.aggreg.into(),
                         runtime: x.runtime.map(Into::into)
                     }
@@ -826,6 +843,7 @@ macro_rules! impl_proof {
                     lookup_aggregation: None,
                     lookup_table: None,
                     lookup_sorted: array::from_fn(|_| None),
+                    lookup_multiplicity: None,
                     runtime_lookup_table: None,
                     runtime_lookup_table_selector: None,
                     public: None,
