@@ -32,7 +32,6 @@ use crate::{
             Expr, ExprError, FormattedOutput,
         },
         gate::{CurrOrNext, GateType},
-        lookup::{index::LookupSelectors, lookups::LookupPattern},
         wires::{COLUMNS, PERMUTS},
     },
     collections::HashMap,
@@ -121,7 +120,6 @@ pub enum Column {
     LookupSorted(usize),
     LookupAggreg,
     LookupTable,
-    LookupKindIndex(LookupPattern),
     LookupRuntimeSelector,
     LookupRuntimeTable,
     Index(GateType),
@@ -147,7 +145,6 @@ impl FormattedOutput for Column {
             Column::LookupSorted(i) => format!("s_{{{i}}}"),
             Column::LookupAggreg => "a".to_string(),
             Column::LookupTable => "t".to_string(),
-            Column::LookupKindIndex(i) => format!("k_{{{i:?}}}"),
             Column::LookupRuntimeSelector => "rts".to_string(),
             Column::LookupRuntimeTable => "rt".to_string(),
             Column::Index(gate) => {
@@ -165,7 +162,6 @@ impl FormattedOutput for Column {
             Column::LookupSorted(i) => format!("s[{i}]"),
             Column::LookupAggreg => "a".to_string(),
             Column::LookupTable => "t".to_string(),
-            Column::LookupKindIndex(i) => format!("k[{i:?}]"),
             Column::LookupRuntimeSelector => "rts".to_string(),
             Column::LookupRuntimeTable => "rt".to_string(),
             Column::Index(gate) => {
@@ -218,20 +214,11 @@ impl<F: Copy> ColumnEvaluations<F> for ProofEvaluations<PointEvaluations<F>> {
             Index(GateType::Rot64) => self
                 .rot_selector
                 .ok_or(ExprError::MissingIndexEvaluation(col)),
+            Index(GateType::Lookup) => self
+                .lookup_gate_selector
+                .ok_or(ExprError::MissingIndexEvaluation(col)),
             Permutation(i) => Ok(self.s[i]),
             Coefficient(i) => Ok(self.coefficients[i]),
-            LookupKindIndex(LookupPattern::Xor) => self
-                .xor_lookup_selector
-                .ok_or(ExprError::MissingIndexEvaluation(col)),
-            LookupKindIndex(LookupPattern::Lookup) => self
-                .lookup_gate_lookup_selector
-                .ok_or(ExprError::MissingIndexEvaluation(col)),
-            LookupKindIndex(LookupPattern::RangeCheck) => self
-                .range_check_lookup_selector
-                .ok_or(ExprError::MissingIndexEvaluation(col)),
-            LookupKindIndex(LookupPattern::ForeignFieldMul) => self
-                .foreign_field_mul_lookup_selector
-                .ok_or(ExprError::MissingIndexEvaluation(col)),
             LookupRuntimeSelector => self
                 .runtime_lookup_table_selector
                 .ok_or(ExprError::MissingIndexEvaluation(col)),
@@ -252,7 +239,6 @@ impl<'a, F: FftField> ColumnEnvironment<'a, F, BerkeleyChallengeTerm, BerkeleyCh
             Witness(i) => Some(&self.witness[*i]),
             Coefficient(i) => Some(&self.coefficient[*i]),
             Z => Some(self.z),
-            LookupKindIndex(i) => lookup.and_then(|l| l.selectors[*i].as_ref()),
             LookupSorted(i) => lookup.map(|l| &l.sorted[*i]),
             LookupAggreg => lookup.map(|l| l.aggreg),
             LookupTable => lookup.map(|l| l.table),
@@ -312,8 +298,6 @@ pub struct LookupEnvironment<'a, F: FftField> {
     pub sorted: &'a Vec<Evaluations<F, D<F>>>,
     /// The lookup aggregation polynomials.
     pub aggreg: &'a Evaluations<F, D<F>>,
-    /// The lookup-type selector polynomials.
-    pub selectors: &'a LookupSelectors<Evaluations<F, D<F>>>,
     /// The evaluations of the combined lookup table polynomial.
     pub table: &'a Evaluations<F, D<F>>,
     /// The evaluations of the optional runtime selector polynomial.

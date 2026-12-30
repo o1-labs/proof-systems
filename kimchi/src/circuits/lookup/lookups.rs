@@ -1,26 +1,19 @@
 use crate::{
     circuits::{
-        domains::EvaluationDomains,
         gate::{CircuitGate, CurrOrNext, GateType},
-        lookup::{
-            index::LookupSelectors,
-            tables::{
-                combine_table_entry, get_table, GateLookupTable, LookupTable, RANGE_CHECK_TABLE_ID,
-                XOR_TABLE_ID,
-            },
+        lookup::tables::{
+            combine_table_entry, get_table, GateLookupTable, LookupTable, RANGE_CHECK_TABLE_ID,
+            XOR_TABLE_ID,
         },
     },
     collections::BTreeSet,
 };
 use alloc::{vec, vec::Vec};
 use ark_ff::{Field, One, PrimeField, Zero};
-use ark_poly::{EvaluationDomain, Evaluations as E, Radix2EvaluationDomain as D};
 use core::ops::{Mul, Neg};
 use o1_utils::field_helpers::i32_to_field;
 use serde::{Deserialize, Serialize};
 use strum_macros::EnumIter;
-
-type Evaluations<Field> = E<Field, D<Field>>;
 
 //~ Lookups patterns are extremely flexible and can be configured in a number of ways.
 //~ Every type of lookup is a JointLookup -- to create a single lookup your create a
@@ -230,56 +223,19 @@ impl LookupInfo {
         }
     }
 
-    /// Each entry in `kinds` has a corresponding selector polynomial that controls whether that
-    /// lookup kind should be enforced at a given row. This computes those selector polynomials.
-    pub fn selector_polynomials_and_tables<F: PrimeField>(
-        &self,
-        domain: &EvaluationDomains<F>,
-        gates: &[CircuitGate<F>],
-    ) -> (LookupSelectors<Evaluations<F>>, Vec<LookupTable<F>>) {
-        let n = domain.d1.size();
-
-        let mut selector_values = LookupSelectors::default();
-        for kind in self.features.patterns {
-            selector_values[kind] = Some(vec![F::zero(); n]);
-        }
-
+    /// The tables used by the lookup patterns of `gates`.
+    pub fn gate_tables<F: PrimeField>(&self, gates: &[CircuitGate<F>]) -> Vec<LookupTable<F>> {
         let mut gate_tables = BTreeSet::new();
-
-        let mut update_selector = |lookup_pattern, i| {
-            let selector = selector_values[lookup_pattern]
-                .as_mut()
-                .unwrap_or_else(|| panic!("has selector for {lookup_pattern:?}"));
-            selector[i] = F::one();
-        };
-
-        // TODO: is take(n) useful here? I don't see why we need this
-        for (i, gate) in gates.iter().enumerate().take(n) {
-            let typ = gate.typ;
-
-            if let Some(lookup_pattern) = LookupPattern::from_gate(typ, CurrOrNext::Curr) {
-                update_selector(lookup_pattern, i);
-                if let Some(table_kind) = lookup_pattern.table() {
-                    gate_tables.insert(table_kind);
-                }
-            }
-            if let Some(lookup_pattern) = LookupPattern::from_gate(typ, CurrOrNext::Next) {
-                update_selector(lookup_pattern, i + 1);
-                if let Some(table_kind) = lookup_pattern.table() {
+        for gate in gates {
+            for row in [CurrOrNext::Curr, CurrOrNext::Next] {
+                if let Some(table_kind) =
+                    LookupPattern::from_gate(gate.typ, row).and_then(|pattern| pattern.table())
+                {
                     gate_tables.insert(table_kind);
                 }
             }
         }
-
-        // Actually, don't need to evaluate over domain 8 here.
-        // TODO: so why do it :D?
-        let selector_values8: LookupSelectors<_> = selector_values.map(|v| {
-            E::<F, D<F>>::from_vec_and_domain(v, domain.d1)
-                .interpolate()
-                .evaluate_over_domain(domain.d8)
-        });
-        let res_tables: Vec<_> = gate_tables.into_iter().map(get_table).collect();
-        (selector_values8, res_tables)
+        gate_tables.into_iter().map(get_table).collect()
     }
 
     /// For each row in the circuit, which lookup-constraints should be enforced at that row.

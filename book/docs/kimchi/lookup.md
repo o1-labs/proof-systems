@@ -261,6 +261,10 @@ $\gamma (1 + \beta)$, the denominator must match too. This is achieved by having
 a longer $s$, and referring to it $5$ times. The denominator thus becomes
 $\prod_{k=1}^{5} (\gamma (1+\beta) + s_{kn+i-1} + \beta s_{kn+i})$.
 
+In kimchi, the lookup selectors are not separate polynomials. The selector of
+each pattern is the sum of the selectors of the gates that use it, which the
+circuit already has.
+
 ## Back to the grand product argument
 
 There are two things that we haven't touched on:

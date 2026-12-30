@@ -2,11 +2,7 @@ use super::runtime_tables::{RuntimeTableCfg, RuntimeTableSpec};
 use crate::circuits::{
     domains::EvaluationDomains,
     gate::CircuitGate,
-    lookup::{
-        constraints::LookupConfiguration,
-        lookups::{LookupInfo, LookupPattern},
-        tables::LookupTable,
-    },
+    lookup::{constraints::LookupConfiguration, lookups::LookupInfo, tables::LookupTable},
 };
 use alloc::{format, string::String, vec, vec::Vec};
 use ark_ff::{FftField, PrimeField};
@@ -35,125 +31,6 @@ pub enum LookupError {
     LookupTableIdCollision { collision_type: String },
 }
 
-/// Lookup selectors
-#[derive(Clone, Serialize, Deserialize, Debug, Default)]
-pub struct LookupSelectors<T> {
-    /// XOR pattern lookup selector
-    pub xor: Option<T>,
-    /// Lookup pattern lookup selector
-    pub lookup: Option<T>,
-    /// Range check pattern lookup selector
-    pub range_check: Option<T>,
-    /// Foreign field multiplication pattern lookup selector
-    pub ffmul: Option<T>,
-}
-
-#[serde_as]
-#[derive(Clone, Serialize, Deserialize, Debug, Default)]
-struct LookupSelectorsSerdeAs<F: FftField> {
-    #[serde_as(as = "Option<o1_utils::serialization::SerdeAs>")]
-    pub xor: Option<E<F, D<F>>>,
-    #[serde_as(as = "Option<o1_utils::serialization::SerdeAs>")]
-    pub lookup: Option<E<F, D<F>>>,
-    #[serde_as(as = "Option<o1_utils::serialization::SerdeAs>")]
-    pub range_check: Option<E<F, D<F>>>,
-    #[serde_as(as = "Option<o1_utils::serialization::SerdeAs>")]
-    pub ffmul: Option<E<F, D<F>>>,
-}
-
-impl<F: FftField> serde_with::SerializeAs<LookupSelectors<E<F, D<F>>>>
-    for LookupSelectorsSerdeAs<F>
-{
-    fn serialize_as<S>(val: &LookupSelectors<E<F, D<F>>>, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: serde::Serializer,
-    {
-        let repr = LookupSelectorsSerdeAs {
-            xor: val.xor.clone(),
-            lookup: val.lookup.clone(),
-            range_check: val.range_check.clone(),
-            ffmul: val.ffmul.clone(),
-        };
-        repr.serialize(serializer)
-    }
-}
-
-impl<'de, F: FftField> serde_with::DeserializeAs<'de, LookupSelectors<E<F, D<F>>>>
-    for LookupSelectorsSerdeAs<F>
-{
-    fn deserialize_as<Dz>(deserializer: Dz) -> Result<LookupSelectors<E<F, D<F>>>, Dz::Error>
-    where
-        Dz: serde::Deserializer<'de>,
-    {
-        let LookupSelectorsSerdeAs {
-            xor,
-            lookup,
-            range_check,
-            ffmul,
-        } = LookupSelectorsSerdeAs::deserialize(deserializer)?;
-        Ok(LookupSelectors {
-            xor,
-            lookup,
-            range_check,
-            ffmul,
-        })
-    }
-}
-
-impl<T> core::ops::Index<LookupPattern> for LookupSelectors<T> {
-    type Output = Option<T>;
-
-    fn index(&self, index: LookupPattern) -> &Self::Output {
-        match index {
-            LookupPattern::Xor => &self.xor,
-            LookupPattern::Lookup => &self.lookup,
-            LookupPattern::RangeCheck => &self.range_check,
-            LookupPattern::ForeignFieldMul => &self.ffmul,
-        }
-    }
-}
-
-impl<T> core::ops::IndexMut<LookupPattern> for LookupSelectors<T> {
-    fn index_mut(&mut self, index: LookupPattern) -> &mut Self::Output {
-        match index {
-            LookupPattern::Xor => &mut self.xor,
-            LookupPattern::Lookup => &mut self.lookup,
-            LookupPattern::RangeCheck => &mut self.range_check,
-            LookupPattern::ForeignFieldMul => &mut self.ffmul,
-        }
-    }
-}
-
-impl<T> LookupSelectors<T> {
-    pub fn map<U, F: Fn(T) -> U>(self, f: F) -> LookupSelectors<U> {
-        let LookupSelectors {
-            xor,
-            lookup,
-            range_check,
-            ffmul,
-        } = self;
-        // This closure isn't really redundant -- it shields the parameter from a copy -- but
-        // clippy isn't smart enough to figure that out..
-        #[allow(clippy::redundant_closure)]
-        let f = |x| f(x);
-        LookupSelectors {
-            xor: xor.map(f),
-            lookup: lookup.map(f),
-            range_check: range_check.map(f),
-            ffmul: ffmul.map(f),
-        }
-    }
-
-    pub fn as_ref(&self) -> LookupSelectors<&T> {
-        LookupSelectors {
-            xor: self.xor.as_ref(),
-            lookup: self.lookup.as_ref(),
-            range_check: self.range_check.as_ref(),
-            ffmul: self.ffmul.as_ref(),
-        }
-    }
-}
-
 #[serde_as]
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct LookupConstraintSystem<F: FftField> {
@@ -169,13 +46,6 @@ pub struct LookupConstraintSystem<F: FftField> {
     pub table_ids: Option<DP<F>>,
     #[serde_as(as = "Option<o1_utils::serialization::SerdeAs>")]
     pub table_ids8: Option<E<F, D<F>>>,
-
-    /// Lookup selectors:
-    /// For each kind of lookup-pattern, we have a selector that's
-    /// 1 at the rows where that pattern should be enforced, and 0 at
-    /// all other rows.
-    #[serde_as(as = "LookupSelectorsSerdeAs<F>")]
-    pub lookup_selectors: LookupSelectors<E<F, D<F>>>,
 
     /// An optional runtime table selector. It is 0 everywhere,
     /// except at the rows where the runtime tables apply.
@@ -218,10 +88,8 @@ impl<F: PrimeField> LookupConstraintSystem<F> {
                 // product is 1, we cannot use those rows to store any values.
                 let max_num_entries = d1_size - zk_rows - 1;
 
-                //~ 2. Get the lookup selectors and lookup tables that are specified implicitly
-                // by the lookup gates.
-                let (lookup_selectors, gate_lookup_tables) =
-                    lookup_info.selector_polynomials_and_tables(domain, gates);
+                //~ 2. Get the lookup tables that are specified implicitly by the lookup gates.
+                let gate_lookup_tables = lookup_info.gate_tables(gates);
 
                 // If there is a gate using a lookup table, this table must not be added
                 // explicitly to the constraint system.
@@ -467,7 +335,6 @@ impl<F: PrimeField> LookupConstraintSystem<F> {
                 let configuration = LookupConfiguration::new(lookup_info);
 
                 Ok(Some(Self {
-                    lookup_selectors,
                     lookup_table8,
                     lookup_table: lookup_table_polys,
                     table_ids,

@@ -6,7 +6,7 @@ use crate::{
     circuits::{
         berkeley_columns::{BerkeleyChallengeTerm, Column},
         expr::{Linearization, PolishToken},
-        lookup::{index::LookupSelectors, lookups::LookupInfo},
+        lookup::lookups::LookupInfo,
         polynomials::permutation::{vanishes_on_last_n_rows, zk_w},
         wires::{COLUMNS, PERMUTS},
     },
@@ -43,8 +43,6 @@ pub struct LookupVerifierIndex<G: CommitmentCurve> {
     pub joint_lookup_used: bool,
     #[serde(bound = "PolyComm<G>: Serialize + DeserializeOwned")]
     pub lookup_table: Vec<PolyComm<G>>,
-    #[serde(bound = "PolyComm<G>: Serialize + DeserializeOwned")]
-    pub lookup_selectors: LookupSelectors<PolyComm<G>>,
 
     /// Table IDs for the lookup values.
     /// This may be `None` if all lookups originate from table 0.
@@ -131,6 +129,10 @@ pub struct VerifierIndex<const FULL_ROUNDS: usize, G: KimchiCurve<FULL_ROUNDS>, 
     #[serde(bound = "Option<PolyComm<G>>: Serialize + DeserializeOwned")]
     pub rot_comm: Option<PolyComm<G>>,
 
+    /// Lookup gate commitments
+    #[serde(bound = "Option<PolyComm<G>>: Serialize + DeserializeOwned")]
+    pub lookup_gate_comm: Option<PolyComm<G>>,
+
     /// wire coordinate shifts
     #[serde_as(as = "[o1_utils::serialization::SerdeAs; PERMUTS]")]
     pub shift: [G::ScalarField; PERMUTS],
@@ -196,10 +198,6 @@ where
                 .map(|cs| LookupVerifierIndex {
                     joint_lookup_used: cs.configuration.lookup_info.features.joint_lookup_used,
                     lookup_info: cs.configuration.lookup_info,
-                    lookup_selectors: cs
-                        .lookup_selectors
-                        .as_ref()
-                        .map(|e| self.srs.commit_evaluations_non_hiding(domain, e)),
                     lookup_table: cs
                         .lookup_table8
                         .iter()
@@ -293,6 +291,10 @@ where
                 .map(|eval8| self.srs.commit_evaluations_non_hiding(domain, eval8)),
             rot_comm: column_evaluations
                 .rot_selector8
+                .as_ref()
+                .map(|eval8| self.srs.commit_evaluations_non_hiding(domain, eval8)),
+            lookup_gate_comm: column_evaluations
+                .lookup_gate_selector8
                 .as_ref()
                 .map(|eval8| self.srs.commit_evaluations_non_hiding(domain, eval8)),
 
@@ -434,6 +436,7 @@ impl<const FULL_ROUNDS: usize, G: KimchiCurve<FULL_ROUNDS>, Srs>
             foreign_field_mul_comm,
             xor_comm,
             rot_comm,
+            lookup_gate_comm,
 
             // Lookup index; optional
             lookup_index,
@@ -488,6 +491,10 @@ impl<const FULL_ROUNDS: usize, G: KimchiCurve<FULL_ROUNDS>, Srs>
             absorb_commitment(&mut fq_sponge, rot_comm);
         }
 
+        if let Some(lookup_gate_comm) = lookup_gate_comm {
+            absorb_commitment(&mut fq_sponge, lookup_gate_comm);
+        }
+
         // Lookup index; optional
 
         if let Some(LookupVerifierIndex {
@@ -496,14 +503,6 @@ impl<const FULL_ROUNDS: usize, G: KimchiCurve<FULL_ROUNDS>, Srs>
             lookup_table,
             table_ids,
             runtime_tables_selector,
-
-            lookup_selectors:
-                LookupSelectors {
-                    xor,
-                    lookup,
-                    range_check,
-                    ffmul,
-                },
         }) = lookup_index
         {
             for entry in lookup_table {
@@ -514,19 +513,6 @@ impl<const FULL_ROUNDS: usize, G: KimchiCurve<FULL_ROUNDS>, Srs>
             }
             if let Some(runtime_tables_selector) = runtime_tables_selector {
                 absorb_commitment(&mut fq_sponge, runtime_tables_selector);
-            }
-
-            if let Some(xor) = xor {
-                absorb_commitment(&mut fq_sponge, xor);
-            }
-            if let Some(lookup) = lookup {
-                absorb_commitment(&mut fq_sponge, lookup);
-            }
-            if let Some(range_check) = range_check {
-                absorb_commitment(&mut fq_sponge, range_check);
-            }
-            if let Some(ffmul) = ffmul {
-                absorb_commitment(&mut fq_sponge, ffmul);
             }
         }
         fq_sponge.digest_fq()

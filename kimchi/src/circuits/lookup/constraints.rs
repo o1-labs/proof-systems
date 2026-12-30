@@ -1,10 +1,12 @@
 use crate::{
     circuits::{
         berkeley_columns::{BerkeleyChallengeTerm, Column},
+        constraints::FeatureFlags,
         expr::{prologue::*, ConstantExpr, ConstantTerm, ExprInner, RowOffset},
-        gate::{CircuitGate, CurrOrNext},
+        gate::{CircuitGate, CurrOrNext, GateType},
         lookup::lookups::{
             JointLookup, JointLookupSpec, JointLookupValue, LocalPosition, LookupInfo,
+            LookupPattern,
         },
         wires::COLUMNS,
     },
@@ -370,15 +372,74 @@ impl<F: Zero> LookupConfiguration<F> {
     }
 }
 
+/// Whether a circuit's feature flags enable a gate.
+type GateEnabled = fn(&FeatureFlags) -> bool;
+
+/// The gates that trigger lookups, with the feature flag that enables each of them.
+const LOOKUP_GATES: [(GateType, FeatureFlag, GateEnabled); 6] = [
+    (
+        GateType::Lookup,
+        FeatureFlag::LookupPattern(LookupPattern::Lookup),
+        |flags| flags.lookup_features.patterns.lookup,
+    ),
+    (GateType::RangeCheck0, FeatureFlag::RangeCheck0, |flags| {
+        flags.range_check0
+    }),
+    (GateType::RangeCheck1, FeatureFlag::RangeCheck1, |flags| {
+        flags.range_check1
+    }),
+    (
+        GateType::ForeignFieldMul,
+        FeatureFlag::ForeignFieldMul,
+        |flags| flags.foreign_field_mul,
+    ),
+    (GateType::Xor16, FeatureFlag::Xor, |flags| flags.xor),
+    (GateType::Rot64, FeatureFlag::Rot, |flags| flags.rot),
+];
+
+/// An expression that is one on the rows where `pattern` applies, built from the selectors of
+/// the gates that trigger it.
+fn pattern_selector<F: FftField>(
+    pattern: LookupPattern,
+    feature_flags: Option<&FeatureFlags>,
+) -> E<F> {
+    let mut selector = E::zero();
+    for (gate_type, feature_flag, enabled) in LOOKUP_GATES {
+        if feature_flags.is_some_and(|flags| !enabled(flags)) {
+            continue;
+        }
+        for lookup_row in [Curr, Next] {
+            if LookupPattern::from_gate(gate_type, lookup_row) != Some(pattern) {
+                continue;
+            }
+            let selector_row = match (gate_type.selector_row(), lookup_row) {
+                (Curr, Curr) | (Next, Next) => Curr,
+                (Next, Curr) => Next,
+                (Curr, Next) => panic!("{gate_type:?} has lookups on its second row, so its selector must be set there"),
+            };
+            let mut term = E::cell(Column::Index(gate_type), selector_row);
+            if feature_flags.is_none() {
+                term = E::IfFeature(feature_flag, Box::new(term), Box::new(E::zero()));
+            }
+            selector += term;
+        }
+    }
+    selector
+}
+
 /// Specifies the lookup constraints as expressions.
+///
+/// The constraints are specialised to the circuit's `feature_flags` if given, and guarded by
+/// feature flags otherwise.
 ///
 /// # Panics
 ///
 /// Will panic if single `element` length is bigger than `max_per_row` length.
 pub fn constraints<F: FftField>(
     configuration: &LookupConfiguration<F>,
-    generate_feature_flags: bool,
+    feature_flags: Option<&FeatureFlags>,
 ) -> Vec<E<F>> {
+    let generate_feature_flags = feature_flags.is_none();
     // Something important to keep in mind is that the last 2 rows of
     // all columns will have random values in them to maintain zero-knowledge.
     //
@@ -412,7 +473,7 @@ pub fn constraints<F: FftField>(
                 .patterns
                 .into_iter()
                 .map(|spec| {
-                    let mut term = column(Column::LookupKindIndex(spec));
+                    let mut term = pattern_selector(spec, feature_flags);
                     if generate_feature_flags {
                         term = E::IfFeature(
                             FeatureFlag::LookupPattern(spec),
@@ -530,7 +591,7 @@ pub fn constraints<F: FftField>(
                 .into_iter()
                 .map(|spec| {
                     let mut term =
-                        column(Column::LookupKindIndex(spec)) * f_term(&spec.lookups::<F>());
+                        pattern_selector(spec, feature_flags) * f_term(&spec.lookups::<F>());
                     if generate_feature_flags {
                         term = E::IfFeature(
                             FeatureFlag::LookupPattern(spec),

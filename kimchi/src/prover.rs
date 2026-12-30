@@ -696,7 +696,6 @@ where
             Some(LookupEnvironment {
                 aggreg: lookup_context.aggreg8.as_ref().unwrap(),
                 sorted: lookup_context.sorted8.as_ref().unwrap(),
-                selectors: &lcs.lookup_selectors,
                 table: joint_lookup_table_d8,
                 runtime_selector: lcs.runtime_selector.as_ref(),
                 runtime_table: lookup_context.runtime_table_d8.as_ref(),
@@ -744,6 +743,10 @@ where
 
             if let Some(selector) = &column_evaluations.rot_selector8 {
                 index_evals.insert(GateType::Rot64, selector);
+            }
+
+            if let Some(selector) = &column_evaluations.lookup_gate_selector8 {
+                index_evals.insert(GateType::Lookup, selector);
             }
 
             let mds = &G::sponge_params().mds;
@@ -868,7 +871,10 @@ where
             // lookup
             {
                 if let Some(lcs) = lookup_constraint_system {
-                    let constraints = lookup::constraints::constraints(&lcs.configuration, false);
+                    let constraints = lookup::constraints::constraints(
+                        &lcs.configuration,
+                        Some(&index.cs.feature_flags),
+                    );
                     let constraints_len = u32::try_from(constraints.len())
                         .expect("not expecting a large amount of constraints");
                     let lookup_alphas =
@@ -1089,33 +1095,13 @@ where
                 .rot_selector8
                 .as_ref()
                 .map(chunked_evals_for_selector),
+            lookup_gate_selector: column_evaluations
+                .lookup_gate_selector8
+                .as_ref()
+                .map(chunked_evals_for_selector),
 
             runtime_lookup_table_selector: lookup_constraint_system.as_ref().and_then(|lcs| {
                 lcs.runtime_selector
-                    .as_ref()
-                    .map(chunked_evals_for_selector)
-            }),
-            xor_lookup_selector: lookup_constraint_system.as_ref().and_then(|lcs| {
-                lcs.lookup_selectors
-                    .xor
-                    .as_ref()
-                    .map(chunked_evals_for_selector)
-            }),
-            lookup_gate_lookup_selector: lookup_constraint_system.as_ref().and_then(|lcs| {
-                lcs.lookup_selectors
-                    .lookup
-                    .as_ref()
-                    .map(chunked_evals_for_selector)
-            }),
-            range_check_lookup_selector: lookup_constraint_system.as_ref().and_then(|lcs| {
-                lcs.lookup_selectors
-                    .range_check
-                    .as_ref()
-                    .map(chunked_evals_for_selector)
-            }),
-            foreign_field_mul_lookup_selector: lookup_constraint_system.as_ref().and_then(|lcs| {
-                lcs.lookup_selectors
-                    .ffmul
                     .as_ref()
                     .map(chunked_evals_for_selector)
             }),
@@ -1353,6 +1339,12 @@ where
         if let Some(rot_selector8) = &column_evaluations.rot_selector8 {
             polynomials.push((evaluations_form(rot_selector8), non_hiding(num_chunks)));
         }
+        if let Some(lookup_gate_selector8) = &column_evaluations.lookup_gate_selector8 {
+            polynomials.push((
+                evaluations_form(lookup_gate_selector8),
+                non_hiding(num_chunks),
+            ));
+        }
 
         //~~ * optionally, the runtime table
         //~ 1. if using lookup:
@@ -1425,35 +1417,11 @@ where
                 ));
             }
 
-            //~~ * the lookup selectors
+            //~~ * the runtime lookup table selector
 
             if let Some(runtime_lookup_table_selector) = &lcs.runtime_selector {
                 polynomials.push((
                     evaluations_form(runtime_lookup_table_selector),
-                    non_hiding(num_chunks),
-                ))
-            }
-            if let Some(xor_lookup_selector) = &lcs.lookup_selectors.xor {
-                polynomials.push((
-                    evaluations_form(xor_lookup_selector),
-                    non_hiding(num_chunks),
-                ))
-            }
-            if let Some(lookup_gate_selector) = &lcs.lookup_selectors.lookup {
-                polynomials.push((
-                    evaluations_form(lookup_gate_selector),
-                    non_hiding(num_chunks),
-                ))
-            }
-            if let Some(range_check_lookup_selector) = &lcs.lookup_selectors.range_check {
-                polynomials.push((
-                    evaluations_form(range_check_lookup_selector),
-                    non_hiding(num_chunks),
-                ))
-            }
-            if let Some(foreign_field_mul_lookup_selector) = &lcs.lookup_selectors.ffmul {
-                polynomials.push((
-                    evaluations_form(foreign_field_mul_lookup_selector),
                     non_hiding(num_chunks),
                 ))
             }

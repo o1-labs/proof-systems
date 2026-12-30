@@ -35,7 +35,11 @@ pub const FILE_MAGIC: [u8; 8] = *b"MINAPK01";
 /// `CircuitGate::coeffs` (they are folded into `coefficients8`), but the
 /// debug-build `ProverIndex::verify` gate check does, so they must be
 /// preserved for a cached index to prove under `debug_assertions`.
-pub const FORMAT_VERSION: u32 = 3;
+///
+/// Version 4 added the `LookupGateSelector8` section, removed the lookup
+/// selector sections, and set the `RangeCheck1Selector8` and
+/// `ForeignFieldMulSelector8` selectors on their gates' second rows.
+pub const FORMAT_VERSION: u32 = 4;
 
 /// Maximum length (in bytes) of the caller-supplied identifier stored in the
 /// file header. Sized to comfortably accommodate sha512 hex (128 bytes) plus
@@ -115,6 +119,8 @@ pub enum SectionTag {
     XorSelector8 = 0x44,
     /// Optional Rot64 selector over domain d8.
     RotSelector8 = 0x45,
+    /// Optional Lookup gate selector over domain d8.
+    LookupGateSelector8 = 0x46,
     /// Concatenated `lookup_table8` payload: `count × d8_size × 32` bytes
     /// of field elements. The count of inner arrays is stored in the
     /// section-table entry's `elem_domain_size`, keeping the payload
@@ -122,14 +128,6 @@ pub enum SectionTag {
     LookupTable8 = 0x50,
     /// `table_ids8` over d8. Present iff `LookupSelectorBits::TABLE_IDS8`.
     TableIds8 = 0x51,
-    /// `lookup_selectors.xor` over d8. Presence per `LookupSelectorBits`.
-    LookupSelectorXor = 0x52,
-    /// `lookup_selectors.lookup` over d8.
-    LookupSelectorLookup = 0x53,
-    /// `lookup_selectors.range_check` over d8.
-    LookupSelectorRangeCheck = 0x54,
-    /// `lookup_selectors.ffmul` over d8.
-    LookupSelectorFfmul = 0x55,
     /// `runtime_selector` over d8.
     RuntimeSelector8 = 0x56,
     /// `runtime_tables` spec: `u32` count, then `count × (id:i32, len:u32)`.
@@ -251,6 +249,7 @@ impl OptionalSelectorBits {
     pub const FOREIGN_FIELD_MUL: u32 = 1 << 3;
     pub const XOR: u32 = 1 << 4;
     pub const ROT: u32 = 1 << 5;
+    pub const LOOKUP_GATE: u32 = 1 << 6;
 }
 
 /// Bits indicating which optional `LookupConstraintSystem` sections are
@@ -258,10 +257,6 @@ impl OptionalSelectorBits {
 pub struct LookupSelectorBits;
 impl LookupSelectorBits {
     pub const TABLE_IDS8: u32 = 1 << 0;
-    pub const SELECTOR_XOR: u32 = 1 << 1;
-    pub const SELECTOR_LOOKUP: u32 = 1 << 2;
-    pub const SELECTOR_RANGE_CHECK: u32 = 1 << 3;
-    pub const SELECTOR_FFMUL: u32 = 1 << 4;
     pub const RUNTIME_SELECTOR: u32 = 1 << 5;
     pub const RUNTIME_TABLES: u32 = 1 << 6;
     pub const RUNTIME_TABLE_OFFSET: u32 = 1 << 7;
@@ -1050,9 +1045,7 @@ use crate::{
         constraints::{ColumnEvaluations, ConstraintSystem},
         domains::EvaluationDomains,
         lookup::{
-            constraints::LookupConfiguration,
-            index::{LookupConstraintSystem, LookupSelectors},
-            lookups::LookupInfo,
+            constraints::LookupConfiguration, index::LookupConstraintSystem, lookups::LookupInfo,
             runtime_tables::RuntimeTableSpec,
         },
         wires::COLUMNS,
@@ -1401,6 +1394,9 @@ where
         if column_evaluations.rot_selector8.is_some() {
             bits |= OptionalSelectorBits::ROT;
         }
+        if column_evaluations.lookup_gate_selector8.is_some() {
+            bits |= OptionalSelectorBits::LOOKUP_GATE;
+        }
         bits
     };
 
@@ -1412,18 +1408,6 @@ where
             let mut bits = 0u32;
             if lcs.table_ids8.is_some() {
                 bits |= LookupSelectorBits::TABLE_IDS8;
-            }
-            if lcs.lookup_selectors.xor.is_some() {
-                bits |= LookupSelectorBits::SELECTOR_XOR;
-            }
-            if lcs.lookup_selectors.lookup.is_some() {
-                bits |= LookupSelectorBits::SELECTOR_LOOKUP;
-            }
-            if lcs.lookup_selectors.range_check.is_some() {
-                bits |= LookupSelectorBits::SELECTOR_RANGE_CHECK;
-            }
-            if lcs.lookup_selectors.ffmul.is_some() {
-                bits |= LookupSelectorBits::SELECTOR_FFMUL;
             }
             if lcs.runtime_selector.is_some() {
                 bits |= LookupSelectorBits::RUNTIME_SELECTOR;
@@ -1558,6 +1542,11 @@ where
         SectionTag::RotSelector8 as u32,
         &column_evaluations.rot_selector8,
     );
+    push_optional(
+        &mut ctx,
+        SectionTag::LookupGateSelector8 as u32,
+        &column_evaluations.lookup_gate_selector8,
+    );
 
     // Lookup sections, only emitted when a LookupConstraintSystem was
     // materialised on the constraint system. The reader gates its lookup
@@ -1586,26 +1575,6 @@ where
                 &e.evals,
             );
         }
-        push_optional(
-            &mut ctx,
-            SectionTag::LookupSelectorXor as u32,
-            &lcs.lookup_selectors.xor,
-        );
-        push_optional(
-            &mut ctx,
-            SectionTag::LookupSelectorLookup as u32,
-            &lcs.lookup_selectors.lookup,
-        );
-        push_optional(
-            &mut ctx,
-            SectionTag::LookupSelectorRangeCheck as u32,
-            &lcs.lookup_selectors.range_check,
-        );
-        push_optional(
-            &mut ctx,
-            SectionTag::LookupSelectorFfmul as u32,
-            &lcs.lookup_selectors.ffmul,
-        );
         push_optional(
             &mut ctx,
             SectionTag::RuntimeSelector8 as u32,
@@ -1714,10 +1683,6 @@ struct LookupParts<'a> {
     d8_size: usize,
     inner_bytes: usize,
     table_ids8_desc: Option<(&'a [u8], usize)>,
-    sel_xor_desc: Option<(&'a [u8], usize)>,
-    sel_lookup_desc: Option<(&'a [u8], usize)>,
-    sel_range_check_desc: Option<(&'a [u8], usize)>,
-    sel_ffmul_desc: Option<(&'a [u8], usize)>,
     runtime_selector_desc: Option<(&'a [u8], usize)>,
     runtime_tables: Option<Vec<RuntimeTableSpec>>,
     runtime_table_offset: Option<usize>,
@@ -1955,6 +1920,11 @@ where
         OptionalSelectorBits::ROT,
         opt,
     )?;
+    let lookup_gate_desc = optional_field_section(
+        SectionTag::LookupGateSelector8 as u32,
+        OptionalSelectorBits::LOOKUP_GATE,
+        opt,
+    )?;
 
     let feature_flags = unpack_feature_flags(header.feature_flags)?;
     let shift: [G::ScalarField; PERMUTS] = {
@@ -1996,26 +1966,6 @@ where
         let table_ids8_desc = optional_field_section(
             SectionTag::TableIds8 as u32,
             LookupSelectorBits::TABLE_IDS8,
-            lp,
-        )?;
-        let sel_xor_desc = optional_field_section(
-            SectionTag::LookupSelectorXor as u32,
-            LookupSelectorBits::SELECTOR_XOR,
-            lp,
-        )?;
-        let sel_lookup_desc = optional_field_section(
-            SectionTag::LookupSelectorLookup as u32,
-            LookupSelectorBits::SELECTOR_LOOKUP,
-            lp,
-        )?;
-        let sel_range_check_desc = optional_field_section(
-            SectionTag::LookupSelectorRangeCheck as u32,
-            LookupSelectorBits::SELECTOR_RANGE_CHECK,
-            lp,
-        )?;
-        let sel_ffmul_desc = optional_field_section(
-            SectionTag::LookupSelectorFfmul as u32,
-            LookupSelectorBits::SELECTOR_FFMUL,
             lp,
         )?;
         let runtime_selector_desc = optional_field_section(
@@ -2081,10 +2031,6 @@ where
             d8_size,
             inner_bytes,
             table_ids8_desc,
-            sel_xor_desc,
-            sel_lookup_desc,
-            sel_range_check_desc,
-            sel_ffmul_desc,
             runtime_selector_desc,
             runtime_tables,
             runtime_table_offset,
@@ -2137,6 +2083,7 @@ where
         foreign_field_mul_selector8: make_opt_eval(ffmul_desc, d8),
         xor_selector8: make_opt_eval(xor_desc, d8),
         rot_selector8: make_opt_eval(rot_desc, d8),
+        lookup_gate_selector8: make_opt_eval(lookup_gate_desc, d8),
     };
 
     let precomputations = Arc::new(LazyCache::new({
@@ -2181,12 +2128,6 @@ where
                 lookup_table8,
                 table_ids: None,
                 table_ids8: make_opt_eval(parts.table_ids8_desc, d8),
-                lookup_selectors: LookupSelectors {
-                    xor: make_opt_eval(parts.sel_xor_desc, d8),
-                    lookup: make_opt_eval(parts.sel_lookup_desc, d8),
-                    range_check: make_opt_eval(parts.sel_range_check_desc, d8),
-                    ffmul: make_opt_eval(parts.sel_ffmul_desc, d8),
-                },
                 runtime_selector: make_opt_eval(parts.runtime_selector_desc, d8),
                 runtime_tables: parts.runtime_tables,
                 runtime_table_offset: parts.runtime_table_offset,

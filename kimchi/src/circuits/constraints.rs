@@ -192,6 +192,10 @@ pub struct ColumnEvaluations<F: PrimeField> {
     /// Rot gate selector over domain d8
     #[serde_as(as = "Option<o1_utils::serialization::SerdeAs>")]
     pub rot_selector8: Option<E<F, D<F>>>,
+
+    /// Lookup gate selector over domain d8
+    #[serde_as(as = "Option<o1_utils::serialization::SerdeAs>")]
+    pub lookup_gate_selector8: Option<E<F, D<F>>>,
 }
 
 #[serde_as]
@@ -341,21 +345,15 @@ pub fn selector_polynomial<F: PrimeField>(
     if cfg!(debug_assertions) && disable_gates_checks {
         DP::<F>::zero().evaluate_over_domain_by_ref(*target_domain)
     } else {
+        let mut values = vec![F::zero(); gates.len() + 1];
+        for (row, gate) in gates.iter().enumerate() {
+            if gate.typ == gate_type {
+                values[row + gate_type.selector_row().shift()] = F::one();
+            }
+        }
+
         // Coefficient form
-        let coeff = E::<F, D<F>>::from_vec_and_domain(
-            gates
-                .iter()
-                .map(|gate| {
-                    if gate.typ == gate_type {
-                        F::one()
-                    } else {
-                        F::zero()
-                    }
-                })
-                .collect(),
-            domain.d1,
-        )
-        .interpolate();
+        let coeff = E::<F, D<F>>::from_vec_and_domain(values, domain.d1).interpolate();
 
         coeff.evaluate_over_domain_by_ref(*target_domain)
     }
@@ -725,6 +723,20 @@ impl<F: PrimeField> ConstraintSystem<F> {
             }
         };
 
+        let lookup_gate_selector8 = {
+            if !self.feature_flags.lookup_features.patterns.lookup {
+                None
+            } else {
+                Some(selector_polynomial(
+                    GateType::Lookup,
+                    &self.gates,
+                    &self.domain,
+                    &self.domain.d8,
+                    self.disable_gates_checks,
+                ))
+            }
+        };
+
         // TODO: This doesn't need to be degree 8 but that would require some changes in expr
         let coefficients8 = array::from_fn(|i| {
             evaluated_column_coefficients.coefficients[i]
@@ -746,6 +758,7 @@ impl<F: PrimeField> ConstraintSystem<F> {
             foreign_field_mul_selector8,
             xor_selector8,
             rot_selector8,
+            lookup_gate_selector8,
         }
     }
 }

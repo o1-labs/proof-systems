@@ -9,7 +9,7 @@ use crate::{
         expr, lookup,
         lookup::{
             constraints::LookupConfiguration,
-            lookups::{LookupFeatures, LookupInfo, LookupPattern, LookupPatterns},
+            lookups::{LookupFeatures, LookupInfo, LookupPatterns},
         },
         polynomials::{
             complete_add::CompleteAdd,
@@ -180,7 +180,8 @@ pub fn constraints_expr<F: PrimeField>(
         if feature_flags.lookup_features.patterns != LookupPatterns::default() {
             let lookup_configuration =
                 LookupConfiguration::new(LookupInfo::create(feature_flags.lookup_features));
-            let constraints = lookup::constraints::constraints(&lookup_configuration, false);
+            let constraints =
+                lookup::constraints::constraints(&lookup_configuration, Some(feature_flags));
 
             // note: the number of constraints depends on the lookup configuration,
             // specifically the presence of runtime tables.
@@ -206,7 +207,7 @@ pub fn constraints_expr<F: PrimeField>(
             joint_lookup_used: true,
         };
         let lookup_configuration = LookupConfiguration::new(LookupInfo::create(all_features));
-        let constraints = lookup::constraints::constraints(&lookup_configuration, true);
+        let constraints = lookup::constraints::constraints(&lookup_configuration, None);
 
         // note: the number of constraints depends on the lookup configuration,
         // specifically the presence of runtime tables.
@@ -335,13 +336,10 @@ pub fn linearization_columns<F: FftField>(feature_flags: Option<&FeatureFlags>) 
     h.insert(Index(GateType::ForeignFieldMul));
     h.insert(Index(GateType::Xor16));
     h.insert(Index(GateType::Rot64));
+    h.insert(Index(GateType::Lookup));
 
-    // lookup selectors
+    // the runtime lookup selector
     h.insert(LookupRuntimeSelector);
-    h.insert(LookupKindIndex(LookupPattern::Xor));
-    h.insert(LookupKindIndex(LookupPattern::Lookup));
-    h.insert(LookupKindIndex(LookupPattern::RangeCheck));
-    h.insert(LookupKindIndex(LookupPattern::ForeignFieldMul));
 
     h
 }
