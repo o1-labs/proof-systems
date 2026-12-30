@@ -137,6 +137,9 @@ pub mod plonk_proof;
 /// Poseidon
 pub mod poseidon;
 
+/// Linearization
+pub mod linearization;
+
 // exposes circuit for inspection
 pub mod circuit;
 

@@ -4,7 +4,7 @@ use kimchi::{
         expr::Linearization,
         lookup::lookups::{LookupFeatures, LookupPatterns},
     },
-    linearization::{constraints_expr, linearization_columns},
+    linearization::{constraints_expr, linearization_columns, linearization_tokens, FfiTokens},
 };
 
 /// Converts the linearization of the kimchi circuit polynomial into a printable string.
@@ -65,4 +65,20 @@ pub fn fp_linearization_strings() -> (String, Vec<(String, String)>) {
 #[ocaml::func]
 pub fn fq_linearization_strings() -> (String, Vec<(String, String)>) {
     linearization_strings::<mina_curves::pasta::Fq>(false)
+}
+
+#[ocaml_gen::func]
+#[ocaml::func]
+pub fn fp_linearization_tokens(
+    feature_flags: Option<FeatureFlags>,
+) -> (FfiTokens, Vec<(String, FfiTokens)>) {
+    linearization_tokens::<mina_curves::pasta::Fp>(feature_flags)
+}
+
+#[ocaml_gen::func]
+#[ocaml::func]
+pub fn fq_linearization_tokens(
+    feature_flags: Option<FeatureFlags>,
+) -> (FfiTokens, Vec<(String, FfiTokens)>) {
+    linearization_tokens::<mina_curves::pasta::Fq>(feature_flags)
 }

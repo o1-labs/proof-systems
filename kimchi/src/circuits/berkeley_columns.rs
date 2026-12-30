@@ -44,6 +44,10 @@ use serde::{Deserialize, Serialize};
 
 /// The challenge terms used in Berkeley.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "ocaml_types",
+    derive(ocaml::IntoValue, ocaml::FromValue, ocaml_gen::Enum)
+)]
 pub enum BerkeleyChallengeTerm {
     /// Used to combine constraints
     Alpha,
@@ -107,6 +111,10 @@ impl<F: ark_ff::Field> core::ops::Index<BerkeleyChallengeTerm> for BerkeleyChall
 ///   values. For instance, it is used for the Poseidon round constants.
 /// - ...
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "ocaml_types",
+    derive(ocaml::IntoValue, ocaml::FromValue, ocaml_gen::Enum)
+)]
 pub enum Column {
     Witness(usize),
     Z,
@@ -287,6 +295,10 @@ impl<'a, F: FftField> ColumnEnvironment<'a, F, BerkeleyChallengeTerm, BerkeleyCh
         self.vanishes_on_zero_knowledge_and_previous_rows
     }
 
+    fn permutation_vanishing_polynomial(&self) -> &'a Evaluations<F, D<F>> {
+        self.permutation_vanishing_polynomial
+    }
+
     fn l0_1(&self) -> F {
         self.l0_1
     }
@@ -321,6 +333,8 @@ pub struct Environment<'a, F: FftField> {
     pub coefficient: &'a [Evaluations<F, D<F>>; COLUMNS],
     /// The polynomial that vanishes on the zero-knowledge rows and the row before.
     pub vanishes_on_zero_knowledge_and_previous_rows: &'a Evaluations<F, D<F>>,
+    /// The polynomial that vanishes on the first two zero-knowledge rows and the last row.
+    pub permutation_vanishing_polynomial: &'a Evaluations<F, D<F>>,
     /// The permutation aggregation polynomial.
     pub z: &'a Evaluations<F, D<F>>,
     /// The index selector polynomials.

@@ -40,7 +40,13 @@ use alloc::vec::Vec;
 //~ You can read more about why it looks like that in [this post](https://minaprotocol.com/blog/a-more-efficient-approach-to-zero-knowledge-for-plonk).
 //~
 use crate::{
-    circuits::{constraints::ConstraintSystem, wires::PERMUTS},
+    circuits::{
+        berkeley_columns::{witness_curr, BerkeleyChallengeTerm, Column, E},
+        constraints::ConstraintSystem,
+        expr::{Cache, ExprInner},
+        gate::CurrOrNext,
+        wires::PERMUTS,
+    },
     proof::{PointEvaluations, ProofEvaluations},
 };
 use ark_ff::{FftField, PrimeField};
@@ -234,9 +240,6 @@ where
 
         let zk_rows = self.cs.zk_rows as usize;
 
-        // constant gamma in evaluation form (in domain d8)
-        let gamma = &self.cs.precomputations().constant_1_d8.scale(gamma);
-
         //~ The quotient contribution of the permutation is split into two parts $perm$ and $bnd$.
         //~ They will be used by the prover.
         //~
@@ -272,20 +275,26 @@ where
             // (w[6](x) + gamma + x * beta * shift[6])
             // in evaluation form in d8
             let shifts: Evaluations<F, D<F>> = &lagrange
-                .d8
                 .this
                 .w
                 .par_iter()
                 .zip(self.cs.shift.par_iter())
                 .map(|(witness, shift)| {
-                    &(witness + gamma) + &self.cs.precomputations().poly_x_d1.scale(beta * shift)
+                    let beta_shift = beta * shift;
+                    let evals: Vec<F> = witness
+                        .evals
+                        .par_iter()
+                        .zip(self.cs.precomputations().poly_x_d1.evals.par_iter())
+                        .map(|(w, x)| *w + gamma + beta_shift * x)
+                        .collect();
+                    Evaluations::<F, D<F>>::from_vec_and_domain(evals, self.cs.domain.d8)
                 })
                 .reduce_with(|mut l, r| {
                     l *= &r;
                     l
                 })
                 .unwrap()
-                * &lagrange.d8.this.z.clone();
+                * &lagrange.this.z.clone();
 
             // sigmas = z(x * w) *
             // (w8[0] + gamma + sigma[0] * beta) *
@@ -293,7 +302,6 @@ where
             // (w8[6] + gamma + sigma[6] * beta)
             // in evaluation form in d8
             let sigmas = &lagrange
-                .d8
                 .this
                 .w
                 .par_iter()
@@ -303,13 +311,21 @@ where
                         .permutation_coefficients8
                         .par_iter(),
                 )
-                .map(|(witness, sigma)| witness + &(gamma + &sigma.scale(beta)))
+                .map(|(witness, sigma)| {
+                    let evals: Vec<F> = witness
+                        .evals
+                        .par_iter()
+                        .zip(sigma.evals.par_iter())
+                        .map(|(w, s)| *w + gamma + beta * s)
+                        .collect();
+                    Evaluations::<F, D<F>>::from_vec_and_domain(evals, self.cs.domain.d8)
+                })
                 .reduce_with(|mut l, r| {
                     l *= &r;
                     l
                 })
                 .unwrap()
-                * &lagrange.d8.next.z.clone();
+                * &lagrange.z_next.clone();
 
             &(&shifts - &sigmas).scale(alpha0)
                 * &self.cs.precomputations().permutation_vanishing_polynomial_l
@@ -386,6 +402,29 @@ where
             .collect();
         Evaluations::from_vec_and_domain(evals, D::new(n).unwrap())
     }
+}
+
+/// [`ConstraintSystem::perm_scalars`] as an expression.
+///
+/// Pickles' circuits depend on the order of these multiplications. Caching each
+/// partial product makes
+/// [`to_ocaml_ordered_polish`](crate::circuits::expr::Operations::to_ocaml_ordered_polish)
+/// compute it before the next factor.
+pub fn perm_scalars_expr<F: PrimeField>(alpha0: u32) -> E<F> {
+    let alpha = E::from(BerkeleyChallengeTerm::Alpha);
+    let beta = E::from(BerkeleyChallengeTerm::Beta);
+    let gamma = E::from(BerkeleyChallengeTerm::Gamma);
+    let sigma = |i| E::cell(Column::Permutation(i), CurrOrNext::Curr);
+
+    let mut cache = Cache::default();
+    let init = E::cell(Column::Z, CurrOrNext::Next)
+        * beta.clone()
+        * alpha.pow(alpha0.into())
+        * E::Atom(ExprInner::PermutationVanishingPolynomial);
+    let res = (0..PERMUTS - 1).fold(init, |acc, i| {
+        cache.cache(acc) * (gamma.clone() + beta.clone() * sigma(i) + witness_curr(i))
+    });
+    -res
 }
 
 impl<F: PrimeField> ConstraintSystem<F> {

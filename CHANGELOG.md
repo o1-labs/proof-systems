@@ -9,6 +9,39 @@ and this project adheres to
 
 ## Unreleased
 
+### [kimchi](./kimchi)
+
+#### Added
+
+- Add an optional mmap-backed prover-index cache for loading proving keys from
+  disk while allowing the OS page cache to evict unused pages
+  ([#3569](https://github.com/o1-labs/proof-systems/pull/3569))
+
+#### Changed
+
+- Release the prover's `witness` at its last use rather than holding it to
+  end-of-proof. Proofs are unchanged
+  ([#3601](https://github.com/o1-labs/proof-systems/pull/3601))
+- Lower the prover's peak memory by releasing the d8 evaluations once the
+  linearization is done, rather than holding them to end-of-proof
+  ([#3587](https://github.com/o1-labs/proof-systems/pull/3587))
+- Recover the joint lookup table's coefficient form by subsampling the d8
+  evaluations to the d1 subdomain instead of running a full d8 iFFT, and
+  parallelise the d8 lookup-table and sorted-polynomial construction. Proofs are
+  unchanged ([#3587](https://github.com/o1-labs/proof-systems/pull/3587))
+
+#### Removed
+
+- Stop computing the witness evaluations that nothing reads.
+  `ConstraintSystem::evaluate` built the witness over `d4` as well as `d8`, and
+  a row-shifted copy of the witness over each, none of which had a reader:
+  constraints referring to the next row are evaluated by shifting the index into
+  the unshifted evaluations, and `ColumnEnvironment` has no accessor for a
+  shifted column. `WitnessOverDomains` now holds only the witness and the
+  permutation accumulator over `d8`, plus the shifted accumulator the
+  permutation argument compares against, and `WitnessShifts` is gone.
+  ([#3598](https://github.com/o1-labs/proof-systems/pull/3598))
+
 ### Added
 
 - Add `kimchi-napi` crate for native Node-API access to Kimchi from Node.js

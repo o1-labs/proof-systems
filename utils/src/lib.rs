@@ -1,14 +1,14 @@
 //! A collection of utility functions and constants that can be reused from
 //! multiple projects
 
-// Enable unstable `is_multiple_of` on nightly for Wasm builds until nightly is updated
+// the feature `unsigned_is_multiple_of` has been stable since 1.87.0 and no longer requires an attribute to enable
 // See: https://github.com/o1-labs/mina-rust/issues/1997
-#![cfg_attr(target_arch = "wasm32", feature(unsigned_is_multiple_of))]
 #![cfg_attr(not(feature = "std"), no_std)]
 #![deny(unsafe_code)]
 #![deny(clippy::all)]
 #![deny(clippy::pedantic)]
 #![deny(clippy::nursery)]
+#![allow(unknown_lints, clippy::ifs_as_logical_ops)]
 
 extern crate alloc;
 
@@ -34,6 +34,18 @@ macro_rules! cfg_iter_mut {
         let result = $e.par_iter_mut();
         #[cfg(not(feature = "parallel"))]
         let result = $e.iter_mut();
+        result
+    }};
+}
+
+/// Returns a parallel iterator over mutable chunks when `parallel` is enabled.
+#[macro_export]
+macro_rules! cfg_chunks_mut {
+    ($e:expr, $size:expr) => {{
+        #[cfg(feature = "parallel")]
+        let result = $e.par_chunks_mut($size);
+        #[cfg(not(feature = "parallel"))]
+        let result = $e.chunks_mut($size);
         result
     }};
 }
