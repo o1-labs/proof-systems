@@ -298,9 +298,6 @@ pub fn linearization_columns<F: FftField>(feature_flags: Option<&FeatureFlags>) 
 
     // the lookup polynomials
     if let Some(lookup_info) = lookup_info {
-        for i in 0..=lookup_info.max_per_row {
-            h.insert(LookupSorted(i));
-        }
         h.insert(LookupMultiplicity);
         h.insert(LookupAggreg);
         h.insert(LookupTable);

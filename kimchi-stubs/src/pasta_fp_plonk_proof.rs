@@ -7,7 +7,6 @@ use crate::{
 };
 use ark_ec::AffineRepr;
 use ark_ff::One;
-use core::array;
 use groupmap::GroupMap;
 use kimchi::{
     circuits::{
@@ -1059,7 +1058,6 @@ pub fn caml_pasta_fp_plonk_proof_dummy() -> CamlProofWithPublic<CamlGVesta, Caml
         lookup_gate_selector: None,
         lookup_aggregation: None,
         lookup_table: None,
-        lookup_sorted: array::from_fn(|_| None),
         lookup_multiplicity: None,
         runtime_lookup_table: None,
         runtime_lookup_table_selector: None,
