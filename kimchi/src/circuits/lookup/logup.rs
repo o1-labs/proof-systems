@@ -51,7 +51,7 @@ where
 ///
 /// `aggreg(xw) - aggreg(x) = sum_i 1 / (beta + lookup_i) - multiplicity / (beta + table)`
 fn step_constraint<F: FftField>(
-    configuration: &LookupConfiguration<F>,
+    configuration: &LookupConfiguration,
     feature_flags: Option<&FeatureFlags>,
 ) -> E<F> {
     let lookup_info = &configuration.lookup_info;
@@ -107,7 +107,7 @@ fn step_constraint<F: FftField>(
 /// The constraints are specialised to the circuit's `feature_flags` if given, and guarded by
 /// feature flags otherwise.
 pub fn constraints<F: FftField>(
-    configuration: &LookupConfiguration<F>,
+    configuration: &LookupConfiguration,
     feature_flags: Option<&FeatureFlags>,
 ) -> Vec<E<F>> {
     let aggreg_is_zero_at = |row: RowOffset| {
@@ -312,7 +312,7 @@ mod tests {
         challenges: BerkeleyChallenges<Fp>,
         table_id_combiner: Fp,
         feature_flags: FeatureFlags,
-        configuration: LookupConfiguration<Fp>,
+        configuration: LookupConfiguration,
     }
 
     impl Circuit {
@@ -509,7 +509,7 @@ mod tests {
 
     #[test]
     fn test_constraints_fit_in_the_quotient() {
-        let configuration = LookupConfiguration::<Fp>::new(LookupInfo::create(LookupFeatures {
+        let configuration = LookupConfiguration::new(LookupInfo::create(LookupFeatures {
             patterns: LookupPatterns {
                 xor: true,
                 lookup: true,
@@ -519,6 +519,6 @@ mod tests {
             joint_lookup_used: true,
             uses_runtime_tables: true,
         }));
-        assert_eq!(step_constraint(&configuration, None).degree(1, 3), 7);
+        assert_eq!(step_constraint::<Fp>(&configuration, None).degree(1, 3), 7);
     }
 }
